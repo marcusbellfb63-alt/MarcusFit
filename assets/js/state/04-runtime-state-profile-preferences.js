@@ -929,5 +929,46 @@ const mfEquipment = (() => {
     }
     return [...totals].sort((a,b)=>a-b).map(n=>n/100);
   }
-  return {key,flags,weights,parse,validate,read,barLoads};
+
+  function edit(panel){
+    if(!panel.open || panel.querySelector("form")) return;
+    const location = panel.dataset.gym;
+    let snapshot;
+    try { snapshot = JSON.stringify(read()[location]); }
+    catch { panel.querySelector("output").textContent="Cannot read equipment. Check storage or restore a valid backup."; return; }
+    const gym = JSON.parse(snapshot);
+    const form = document.createElement("form");
+    const status = panel.querySelector("output");
+    form.innerHTML = Object.entries(weights).map(([id,label])=>
+      '<label>'+label+' (lb)<input class="sync-ta" name="'+id+'" type="number" inputmode="decimal" min="0" max="1000" step="0.01" required value="'+gym[id]+'"></label>'
+    ).join("") +
+      '<label>Plates in lb x total count, separated by commas<textarea class="sync-ta" rows="3" name="plates" placeholder="45 x 2, 10 x 4">'+
+      gym.plates.map(pair=>pair.join(" x ")).join(", ")+'</textarea></label>'+
+      Object.entries(flags).map(([id,label])=>'<label class="equipment-option"><input type="checkbox" name="'+id+'" '+(gym[id]?'checked':'')+'>'+label+'</label>').join("")+
+      '<button class="big-btn btn-sync" type="submit">Save '+(location==="home"?"Home":"Clubhouse")+' equipment</button>';
+    form.oninput = ()=>{status.textContent="Unsaved changes";};
+    form.onsubmit = event=>{
+      event.preventDefault();
+      try {
+        const store = read();
+        if(JSON.stringify(store[location])!==snapshot) throw Error("Equipment changed elsewhere. Reload before editing.");
+        const next = store[location];
+        for(const id of Object.keys(weights)) next[id]=form.elements[id].valueAsNumber;
+        for(const id of Object.keys(flags)) next[id]=form.elements[id].checked;
+        const plates = form.elements.plates.value.trim();
+        next.plates = plates ? plates.split(",").map(entry=>{
+          const match = entry.match(/^\s*(\d+(?:\.\d{1,2})?)\s*[xX\u00d7]\s*(\d+)\s*$/);
+          if(!match) throw Error("Enter plates like 45 x 2, 10 x 4 or leave blank.");
+          return [Number(match[1]),Number(match[2])];
+        }) : [];
+        validate(store);
+        try { localStorage.setItem(key,JSON.stringify(store)); }
+        catch { throw Error("Save failed. Check available device storage."); }
+        snapshot = JSON.stringify(next);
+        status.textContent="Equipment saved on this device.";
+      } catch(error){ status.textContent=error.message; }
+    };
+    panel.insertBefore(form,status);
+  }
+  return {key,flags,weights,parse,validate,read,barLoads,edit};
 })();

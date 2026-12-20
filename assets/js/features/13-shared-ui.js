@@ -323,3 +323,9 @@ window.addEventListener("load",()=>{
 });
 
 // ── END PHASE 6 ──────────────────────────────────────────────────────────────
+
+if(typeof document.querySelectorAll==="function"){
+  for(const panel of document.querySelectorAll(".mf-equipment details[data-gym]")){
+    panel.addEventListener("toggle",()=>mfEquipment.edit(panel));
+  }
+}

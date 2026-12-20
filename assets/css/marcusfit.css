@@ -1343,3 +1343,11 @@ body{background:var(--app-bg);}
 @media(max-width:350px){
   .wo-simple-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;}
 }
+
+.mf-equipment{font-size:14px;line-height:1.5}
+.mf-equipment summary{cursor:pointer;font-weight:700;padding:14px 0}
+.mf-equipment details{border-top:1px solid var(--border)}
+.mf-equipment .sync-ta{font:inherit;font-size:16px;margin-top:4px}
+.mf-equipment .equipment-option{display:flex;align-items:center;gap:10px;min-height:44px}
+.mf-equipment input[type=checkbox]{width:20px;height:20px}
+.mf-equipment output{display:block;font-weight:600}
