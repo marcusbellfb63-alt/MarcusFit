@@ -1,5 +1,18 @@
 # MarcusFit Project Handoff
 
+## Accepted Milestone 1 · Equipment Inventory
+
+Marcus reported passing real-device iPhone QA and explicitly accepted PR #28
+at `687bb254ad7b995829939c77f1e338171081bc0d`. Its implementation tree is
+`53c58d797c0bb03f74cd346b9aa5f1491b18ac47`. The `v10.12.3` release tag identifies
+the production merge. The running app keeps its tested `10.12.2` version string
+because `APP_VERSION` also governs lifecycle and backup metadata.
+
+Home and Clubhouse have independent, optional inventories. Exact weight counts,
+machine availability and increments, and the explicit Home preset are covered in
+[Equipment inventory](docs/architecture/equipment-inventory.md). Restoring an
+older backup without equipment returns both gyms to Unknown.
+
 ## Accepted 10.12.2 state
 
 MarcusFit 10.12.2 Habit Routine Options starts from the exact accepted 10.12.1

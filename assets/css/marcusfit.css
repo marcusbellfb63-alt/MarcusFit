@@ -1148,6 +1148,16 @@ html{scroll-padding-top:calc(var(--mf-header-height,96px) + 12px);}
 .mf-sync-pending{display:block;margin-top:3px;color:var(--yellow);font-size:.8em;}
 .mf-sync-page[hidden]{display:none!important;}
 .mf-sync-page>.divider:first-child{display:none;}
+
+.mf-equipment{font-size:14px;line-height:1.5}
+.mf-equipment summary{cursor:pointer;font-weight:700;padding:14px 0}
+.mf-equipment details{border-top:1px solid var(--border)}
+.mf-equipment .sync-ta{font:inherit;font-size:16px;margin-top:4px}
+.mf-equipment .equipment-group{margin-bottom:12px}
+.mf-equipment .btn-copy{display:block}
+.mf-equipment button[hidden]{display:none}
+.mf-equipment output{display:block;font-weight:600}
+
 @media(max-width:350px){.mf-sync-nav{gap:4px}.mf-sync-nav-btn{padding-inline:2px;letter-spacing:-.1px;}}
 
 /* MarcusFit 10.7.0: actionable analytics */

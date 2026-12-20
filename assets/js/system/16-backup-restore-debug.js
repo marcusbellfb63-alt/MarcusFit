@@ -5,7 +5,7 @@ const SCHEMA_VERSION = 1;
 
 // Identify all localStorage keys owned by MarcusFit
 function p8IsMarcusFitKey(key){
-  return key.startsWith("day-") || key === OVR || key === DRAFT_KEY || key === LIFECYCLE_KEY || key === RECS_KEY || key === AI_PREFS_KEY || key === USER_PROFILE_KEY || key === ONBOARDING_KEY || key === PROGRAM_PROPOSAL_KEY || key === "mf-recurring-items" || key === "mf-recurring-events" || key === "mf-habit-definitions" || key === "mf-habit-proposal";
+  return key === "mf-equipment" || key.startsWith("day-") || key === OVR || key === DRAFT_KEY || key === LIFECYCLE_KEY || key === RECS_KEY || key === AI_PREFS_KEY || key === USER_PROFILE_KEY || key === ONBOARDING_KEY || key === PROGRAM_PROPOSAL_KEY || key === "mf-recurring-items" || key === "mf-recurring-events" || key === "mf-habit-definitions" || key === "mf-habit-proposal";
 }
 
 function p8GetMarcusFitKeys(){
@@ -44,6 +44,7 @@ function p8492SummarizeBackup(rawOrObj){
     hasOverrides: false,
     hasDraft: false,
     hasRecommendations: false,
+    hasEquipment: false,
     hasAiPrefs: false,
     hasUserProfile: false,
     userProfileSchemaVersion: null,
@@ -90,6 +91,11 @@ function p8492SummarizeBackup(rawOrObj){
       else if(k === DRAFT_KEY) result.hasDraft = true;
       else if(k === LIFECYCLE_KEY) result.hasLifecycle = true;
       else if(k === RECS_KEY) result.hasRecommendations = true;
+      else if(k === "mf-equipment"){
+        result.hasEquipment = true;
+        try { mfEquipment.parse(data[k]); }
+        catch(e){ result.warnings.push("Equipment inventory in this backup is invalid."); }
+      }
       else if(k === AI_PREFS_KEY) result.hasAiPrefs = true;
       else if(k === USER_PROFILE_KEY){
         result.hasUserProfile = true;
@@ -164,6 +170,7 @@ function p8492FormatSummaryLines(s){
     "Tracking Preferences: " + (s.hasUserProfile ? ((s.userProfileTrackingPreset || "Full Coaching virtual default") + " | " + s.userProfileTrackingTimelineEntries + " timeline entr" + (s.userProfileTrackingTimelineEntries===1?"y":"ies")) : "Not included"),
     "Onboarding State: " + (s.hasOnboardingState ? ("Yes — status: " + (s.onboardingStatus || "unknown") + ", step: " + (s.onboardingCurrentStep != null ? s.onboardingCurrentStep : "?")) : "Not included"),
     "Recurring schedules: " + (s.hasRecurringItems ? "yes" : "no") + " | Recurring events: " + (s.hasRecurringEvents ? "yes" : "no"),
+    ...(s.hasEquipment ? ["Gym equipment: included"] : []),
     "Approx size: " + s.approxSizeKB + " KB"
   ];
   if(s.warnings && s.warnings.length){
@@ -214,6 +221,7 @@ function p8ValidateBackup(raw){
   if(!parsed.exportedAt || !parsed.data){
     throw new Error("Backup is missing required fields (exportedAt or data).");
   }
+  if(Object.prototype.hasOwnProperty.call(parsed.data,"mf-equipment")) mfEquipment.parse(parsed.data["mf-equipment"]);
   return parsed;
 }
 
