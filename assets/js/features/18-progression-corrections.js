@@ -705,11 +705,12 @@ function p1080WorkoutExercise(workout,exId){
 }
 
 function p1080GetExerciseHistory(exId,options){
-  const opts=options||{},context=p1080ExerciseContext(exId,opts.context),today=dKey(new Date());
+  const opts=options||{},context=opts.allContexts?null:p1080ExerciseContext(exId,opts.context),today=dKey(new Date());
   return Object.keys(localStorage).filter(function(key){return key.startsWith("day-")&&key.endsWith("-wo");}).sort().reverse().reduce(function(out,key){
     const dateKey=key.replace(/-wo$/,"");
     if(!opts.includeToday&&dateKey===today)return out;
     if(opts.excludeDateKey&&dateKey===opts.excludeDateKey)return out;
+    if(opts.beforeDateKey&&dateKey>=opts.beforeDateKey)return out;
     try{
       const workout=JSON.parse(localStorage.getItem(key)||"{}");
       if(context&&workout.gym&&workout.gym!==context.gymKey)return out;
@@ -743,6 +744,7 @@ p5GetLastEntry=function(exId){
 
 function p1080EvaluationHistory(exId,evaluation){
   const evalContext=evaluation||{};
+  if(Array.isArray(evalContext.comparableHistory))return evalContext.comparableHistory;
   if(!evalContext.dateKey)return p9GetExerciseHistory(exId);
   return p9GetExerciseHistory(exId,{includeToday:true,excludeDateKey:evalContext.dateKey}).filter(function(entry){
     return entry.dateKey<evalContext.dateKey;

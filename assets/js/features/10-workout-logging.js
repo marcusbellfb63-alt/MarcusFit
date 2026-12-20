@@ -53,15 +53,17 @@ function renderWoExercises(){
 
   // v9.4.4 Bug 4: only load saved data for the exact selected date; never bleed across dates
   const saved=getTodayWoData();
+  const startingWeights=typeof mfStartingWeights==="object"?mfStartingWeights.forWorkout(logGym,dKey(tDate)):null;
   const energy=document.getElementById("mfWorkoutActiveCalories");if(energy)energy.value=saved.activeCalories==null?"":String(saved.activeCalories);
   day.exercises.forEach(ex=>{
     const nm=getF(ex.id,"name",ex.name),ld=getF(ex.id,"load",ex.load||""),ri=getF(ex.id,"rir",ex.rir||""),repTarget=getF(ex.id,"reps",ex.reps||""),valueInputMode=/\b(?:min(?:ute)?s?|sec(?:ond)?s?)\b/i.test(String(repTarget))?"decimal":"numeric",st=parseInt(getF(ex.id,"sets",ex.sets||"3"))||3;
+    const start=startingWeights&&startingWeights(ex);
     const block=document.createElement("div");block.className="wo-ex-block";
     // v9.4.4 Bug 4: only use savedEx if it actually came from today's exact key (getTodayWoData handles this)
     const savedEx=(saved.exercises&&saved.exercises[ex.id])||{sets:[]};
     // v9.4.4: compute progression status once per exercise so prefill can align with badge
-    const p942last = p5GetLastEntry(ex.id);
-    const p942status = p942last&&p942last.evidenceMode==="simple"&&typeof p1111BuildSimpleSuggestion==="function"?p1111BuildSimpleSuggestion(ex.id,p942last.summary,getF(ex.id,"reps",ex.reps||""),ri,{dateKey:p942last.dateKey,subjectStored:true,source:"render"}).status:p9GetProgressionStatus(ex.id, p942last && p942last.validSets.length ? p942last.validSets : null, getF(ex.id,"reps",ex.reps||""), ri);
+    const p942last = start?null:p5GetLastEntry(ex.id);
+    const p942status = start?"":p942last&&p942last.evidenceMode==="simple"&&typeof p1111BuildSimpleSuggestion==="function"?p1111BuildSimpleSuggestion(ex.id,p942last.summary,repTarget,ri,{dateKey:p942last.dateKey,subjectStored:true,source:"render"}).status:p9GetProgressionStatus(ex.id,p942last&&p942last.validSets.length?p942last.validSets:null,repTarget,ri);
     // Label helpers: RIR* marks a safer-hold floor
     const wtColLabel  = "Weight";
     const isSaferHold = p942status === "safer_hold" || p942status === "safer-hold";
@@ -82,7 +84,7 @@ function renderWoExercises(){
       }
       setRowsHTML+='</div>';
     }
-    const p5Html = p5Block(ex.id, getF(ex.id,"reps",ex.reps||""), ri);
+    const p5Html = start?mfStartingWeights.markup(start):p5Block(ex.id,repTarget,ri);
     const bl=getF(ex.id,"blurb",ex.blurb||"");
     // v9.4.4 Bug 5: suppress coach text that contains a specific load conflicting with target_reset
     let blurbHtml="";
@@ -100,7 +102,7 @@ function renderWoExercises(){
         blurbHtml=`<div class="wo-ex-coach">Coach: ${bl}</div>`;
       }
     }
-    block.innerHTML=`<div class="wo-ex-name">${nm}</div><div class="wo-ex-target">Target: <span>${st} sets × ${getF(ex.id,"reps",ex.reps||"")} @ ${ld}</span> · RIR ${ri}</div>${blurbHtml}${p5Html}${setRowsHTML}${saferHoldNote}<input class="wo-note-input" type="text" placeholder="Notes for this exercise..." value="${(savedEx.note||"").replace(/"/g,'&quot;')}" data-exid="${ex.id}" data-field="exnote">`;
+    block.innerHTML=`<div class="wo-ex-name">${nm}</div><div class="wo-ex-target">Target: <span>${st} sets × ${getF(ex.id,"reps",ex.reps||"")} @ ${ld}</span> · RIR ${ri}</div>${blurbHtml}${p5Html}${setRowsHTML}${start?"":saferHoldNote}<input class="wo-note-input" type="text" placeholder="Notes for this exercise..." value="${(savedEx.note||"").replace(/"/g,'&quot;')}" data-exid="${ex.id}" data-field="exnote">`;
     block.querySelectorAll(".wo-load-keyboard-toggle").forEach(function(button){button.addEventListener("click",function(){const input=button.parentElement&&button.parentElement.querySelector(".wo-set-wt");mfWorkoutSetLoadKeyboardMode(input,button,input&&input.getAttribute("inputmode")!=="text");});});
     logEl.appendChild(block);
   });
@@ -329,11 +331,12 @@ function p949BuildWorkoutReview(woData){
 }
 
 // Render the review object into the review card and show it.
-function p949RenderReview(review){
+function p949RenderReview(review,woData){
   const card = document.getElementById("p949ReviewCard");
   const body = document.getElementById("p949ReviewBody");
   if(!card || !body) return;
   if(!review){ card.style.display = "none"; return; }
+  const next=woData?mfStartingWeights.reviewNext(review.next,woData,dKey(tDate)):review.next;
 
   let html = `<div class="p949-section"><div class="p949-line summary-line">${review.gymLabel} · ${review.dayName}</div>`;
   if(!review.insufficient){
@@ -358,12 +361,12 @@ function p949RenderReview(review){
     review.watch.forEach(w => html += `<div class="p949-line">${w}</div>`);
     html += `</div>`;
   }
-  if(review.next.length){
+  if(next.length){
     html += `<div class="p949-section"><div class="p949-section-label next">Next time</div>`;
-    review.next.forEach(n => html += `<div class="p949-line">${n}</div>`);
+    next.forEach(n => html += `<div class="p949-line">${n}</div>`);
     html += `</div>`;
   }
-  if(!review.wins.length && !review.watch.length && !review.next.length){
+  if(!review.wins.length && !review.watch.length && !next.length){
     html += `<div class="p949-section"><div class="p949-empty-note">${review.noHistoryYet ? "First logged session for this day — more useful comparisons will appear after another logged session." : "Logged clean — nothing notable to flag this time."}</div></div>`;
   }
   if(review.coachNote){
@@ -460,7 +463,7 @@ function p85ExecuteSave(){
   try{
     if(woData){
       const review=p949BuildWorkoutReview(woData);
-      p949RenderReview(review);
+      p949RenderReview(review,woData);
       const card=document.getElementById("p949ReviewCard");
       if(card&&card.style.display!=="none") card.scrollIntoView({behavior:"smooth",block:"nearest"});
     } else {
@@ -503,3 +506,236 @@ function renderHistory(){
   // Delegate to P7 filter-aware renderer
   p7ApplyFilters();
 }
+
+// Starting weights are derived for the active workout, without writing to the log.
+const mfStartingWeights=(()=>{
+  const machines={
+    assistedPullupDip:/\bassisted (?:pull[ -]?up|chin[ -]?up|dip)s?\b/i,
+    latPulldown:/\blat pulldown\b/i, seatedRow:/\b(?:machine|seated|seated cable) row\b/i,
+    chestPress:/\bchest press\b/i,
+    shoulderPress:/\b(?:machine shoulder press|shoulder press machine)\b/i,
+    legPress:/\bleg press\b/i, hackSquat:/\bhack squat\b/i, smith:/\bsmith\b/i,
+    legCurl:/\bleg curl\b/i, legExtension:/\bleg extension\b/i,
+    pecDeck:/\bpec deck\b/i, calfRaise:/\b(?:machine calf raise|calf raise machine)\b/i,
+    cable:/\bcables?\b/i
+  };
+  const related=[
+    {name:"DB Lateral Raise",ids:["home-d0-e4","home-d4-e1","partial-d0-e3","partial-d4-e1"]},
+    {name:"DB Single-Arm Row",ids:["home-d3-e1","partial-d3-e2"]},
+    {name:"DB Romanian Deadlift",ids:["home-d1-e1","partial-d1-e1"]},
+    {name:"Incline DB Curl",ids:["home-d5-e3","partial-d4-e6","partial-d5-e3"]}
+  ];
+  const place={home:"home",partial:"clubhouse",clubhouse:"clubhouse"};
+  const label={home:"Home",clubhouse:"Clubhouse"};
+  const kgInLb=2.2046226218;
+  const tolerance=0.000001;
+  const maxHistoryDays=90;
+  const recentDays=42;
+  const same=(a,b)=>Math.abs(a-b)<tolerance;
+
+  function equipment(target,profile,gymKey){
+    const {name,load,reps}=target;
+    const text=name+" "+load;
+    if(/\bor\b|→|\bdrop set\b|\bbands?\b/i.test(text))return null;
+    const unilateral=/\bsingle[ -](?:arm|leg)\b|\bone[ -](?:arm|leg)\b|\bunilateral\b/i.test(name);
+    const side=unilateral||/\beach\b|(?:\/|per )side/i.test(reps);
+    if(profile.type==="bodyweight_reps")return /^(?:bodyweight|bw)$/i.test(load.trim())?{kind:"bodyweight"}:null;
+    if(/\bEZ[ -]?bar\b|\battachment\b/i.test(text))return null;
+    if(/\b(?:dbs?|dumbbells?)\b/i.test(text)){
+      const paired=!unilateral&&!/\bgoblet\b|\bsuitcase\b|\boverhead (?:db|dumbbell) tricep extension\b/i.test(name);
+      const bench=/\b(?:incline|bench press)\b/i.test(name);
+      return {kind:"db",paired,side,bench};
+    }
+    if(/\b(?:kbs?|kettlebells?)\b/i.test(text))return {kind:"kb",paired:/\b(?:pair|double|two kettlebells)\b/i.test(text),side};
+    if(/\bbarbell\b/i.test(text)&&!/\bsmith\b/i.test(text)){
+      return {kind:"bar",rack:/\b(?:squat|bench press)\b/i.test(name),bench:/\bbench press\b/i.test(name)};
+    }
+    const machine=Object.keys(machines).find(key=>machines[key].test(name));
+    // Home bench attachments have no confirmed resistance schedule of their own.
+    if(gymKey==="home"&&["legCurl","legExtension"].includes(machine)&&!/\bmachine\b/i.test(name))return null;
+    if(machine&&/\/\s*side\b|\bper side\b/i.test(load)&&!unilateral)return null;
+    return machine?{kind:"machine",machine,side}:null;
+  }
+
+  function selectable(gym,setup,limit){
+    if(!gym)return [];
+    if(setup.bench&&gym.gear.bench!=="available")return [];
+    if(setup.kind==="machine"){
+      const machine=gym.machines[setup.machine];
+      return machine.status==="available"?(machine.loads||[]):[];
+    }
+    if(setup.kind==="bar")return setup.rack&&!mfEquipment.capabilities(gym).rackSafeties?[]:mfEquipment.barLoads(gym,limit);
+    const gear=gym[setup.kind];
+    return gear.status==="available"?gear.items.filter(([,count])=>count>=(setup.paired?2:1)).map(([lb])=>lb):[];
+  }
+
+  function readEvidence(entry,profile,setup,required){
+    const parseLoad=raw=>{
+      const load=p1080ExactLoad(raw,profile),normalized=p959NormalizeLoggedLoad(raw,profile);
+      if(!load.safe||load.unit!==profile.unit||load.numeric<=0||normalized.assistance!==profile.lowerIsBetter)return null;
+      if(normalized.equipment==="barbell"&&setup.kind!=="bar"||normalized.equipment==="dumbbell"&&setup.kind!=="db")return null;
+      if(normalized.perSide&&setup.kind!=="db"&&setup.kind!=="kb"&&!setup.side)return null;
+      return load;
+    };
+    const parseReps=value=>/^\d+$/.test(String(value??"").trim())?Number(value):0;
+    const cleanRir=value=>/^(?:[0-5](?:\+|\s*[-–]\s*[0-5])?)$/.test(String(value??"").trim())?String(value).trim():"";
+    const simple=entry.evidenceMode==="simple";
+    const source=simple?(entry.summary&&entry.summary.setCount>0?[{wt:entry.summary.load,reps:entry.summary.repsFloor,rir:entry.summary.rirFloor}]:[]):entry.validSets.slice(0,required);
+    const loads=source.map(set=>parseLoad(set.wt));
+    if(!loads[0]||!parseReps(source[0].reps))return null;
+    const load=loads[0];
+    const uniform=source.every((set,i)=>loads[i]&&loads[i].numeric===load.numeric&&parseReps(set.reps)>0);
+    const rirs=source.map(set=>p5ParseRir(cleanRir(set.rir)));
+    const complete=uniform&&(simple?entry.summary.setCount>=required:source.length>=required);
+    const canonical=load.numeric+" "+load.unit;
+    const evaluationEntry=simple?{...entry,summary:{...entry.summary,load:canonical,rirFloor:cleanRir(source[0].rir)}}:
+      {...entry,validSets:source.map(set=>({wt:canonical,reps:String(parseReps(set.reps)),rir:cleanRir(set.rir)}))};
+    return {entry,evaluationEntry,load,complete,uniform,rirKnown:rirs.every(Number.isFinite),
+      rirFloor:Math.min(...rirs.filter(Number.isFinite)),repsFloor:Math.min(...source.map(set=>parseReps(set.reps)))};
+  }
+
+  function history(ex,target,profile,setup,location,dateKey){
+    const group=setup.kind!=="machine"&&related.find(item=>item.ids.includes(ex.id)&&item.name===target.name);
+    const variants=group?group.ids.filter(id=>id!==ex.id&&getF(id,"name",group.name)===group.name):[];
+    const dateMs=Date.parse(dateKey.slice(4));
+    return [ex.id,...variants].flatMap(id=>p1080GetExerciseHistory(id,{includeToday:true,allContexts:true,beforeDateKey:dateKey}).flatMap(entry=>{
+      const age=(dateMs-Date.parse(entry.dateKey.slice(4)))/86400000;
+      const sourcePlace=Object.hasOwn(place,entry.gym)?place[entry.gym]:null;
+      if(!sourcePlace||!(age>0&&age<=maxHistoryDays)||setup.kind==="machine"&&sourcePlace!==location)return [];
+      const evidence=readEvidence(entry,profile,setup,target.sets);
+      if(!evidence)return [];
+      const direct=id===ex.id&&sourcePlace===location;
+      const recent=age<=recentDays;
+      return [{...evidence,direct,recent,location:sourcePlace,variant:id!==ex.id,age,rank:(recent?0:2)+(direct?0:1)}];
+    })).sort((a,b)=>a.rank-b.rank||a.age-b.age);
+  }
+
+  function format(load,setup,assisted){
+    const suffix=assisted?" assistance":setup.paired?" each":setup.side?" per side":setup.kind==="bar"?" total":"";
+    return load+" lb"+suffix;
+  }
+
+  function recommend(ex,target,gym,location,dateKey){
+    const profile=p959GetExerciseMetricProfile(ex.id,ex);
+    if(profile.type==="duration")return null;
+    const unavailable=(reason,prior)=>({confidence:"Low",reason,prior});
+    const setup=equipment(target,profile,location);
+    if(!setup)return unavailable("Confirm the exercise setup and choose a starting load.");
+    if(setup.kind==="bodyweight")return {value:"Bodyweight",confidence:"High",reason:"The program calls for bodyweight."};
+    if(!location)return unavailable("Gym equipment is unconfirmed.");
+    const machine=setup.kind==="machine"&&gym?.machines[setup.machine];
+    const assisted=profile.lowerIsBetter;
+    if(assisted&&setup.machine!=="assistedPullupDip")return unavailable("Confirm the assistance setup.");
+    const records=history(ex,target,profile,setup,location,dateKey);
+    const prior=records[0];
+    if(setup.kind==="machine"){
+      if(profile.unit!=="lb")return unavailable("Confirm the machine settings in the workout’s unit.",prior);
+      if(!machine?.loads?.length)return unavailable("Confirm this machine’s selectable settings.",prior);
+      if(!machine.sameMachineHistory)return unavailable("Confirm that your logs here used this same machine.",prior);
+    }
+    const reps=/^\s*\d+(?:\s*[-–]\s*\d+)?(?:\s*(?:reps?|each|per side|\/side))?\s*$/i.test(target.reps)?p5ParseRepRange(target.reps):null;
+    const range=/^\s*\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?(?:\s|$|\/)/.test(target.load)?p9GetTargetLoadRangeForExercise(ex.id):null;
+    const unitScale=profile.unit==="kg"?kgInLb:1;
+    const current=prior?.load.numeric*unitScale;
+    const ceiling=range&&!assisted?range.high*unitScale:Infinity;
+    const floor=range&&assisted?range.low*unitScale:0;
+    const barLimit=Math.min(ceiling,prior?current*1.2:range?range.high*unitScale:0);
+    const loads=selectable(gym,setup,barLimit).filter(load=>load>=floor-tolerance&&load<=ceiling+tolerance).sort((a,b)=>a-b);
+    if(!loads.length)return unavailable(setup.kind==="machine"?"Confirm this machine’s selectable settings.":"No confirmed load fits this setup and target.",prior);
+    if(!reps||reps.lo<1||reps.hi<reps.lo)return unavailable("The programmed reps need a comparable target.",prior);
+    if(!prior){
+      if(!range||setup.kind==="machine")return unavailable("Log a baseline for this setup.");
+      const value=loads.filter(load=>load<=range.low*unitScale+tolerance).at(-1)??loads[0];
+      return {value:format(value,setup,assisted),confidence:"Low",reason:"Estimate from the programmed target and confirmed equipment."};
+    }
+    if(setup.kind==="machine"&&!machine.loads.some(load=>same(load,current)))return unavailable("The logged setting is outside the confirmed settings.",prior);
+
+    const older=records.filter(item=>item.age>prior.age&&item.direct&&item.recent&&item.complete);
+    const progression=p1111BuildEvidenceSuggestion(ex.id,prior.evaluationEntry,target.reps,target.rir,
+      {dateKey:prior.entry.dateKey,subjectStored:true,comparableHistory:older.map(item=>item.evaluationEntry)});
+    const targetRir=p5ParseRir(target.rir);
+    const tightRir=targetRir!==null&&prior.rirFloor<targetRir-.5;
+    const previousAtLoad=older.find(item=>same(item.load.numeric,prior.load.numeric));
+    const fell=previousAtLoad&&prior.repsFloor<previousAtLoad.repsFloor*.8;
+    const easier=prior.repsFloor<reps.lo||tightRir||fell||progression.outcome==="reduce_reset";
+    const direction=assisted?-1:1;
+    const canProgress=prior.direct&&prior.recent&&prior.complete&&prior.rirKnown&&!easier&&progression.outcome==="progress_load";
+    const planned=p1080ExactLoad(progression.suggestedLoad,profile);
+    const step=canProgress&&planned.safe?Math.abs(planned.numeric*unitScale-current):0;
+    // A confirmed machine increment may differ from the generic progression step.
+    const machineStep=machine?.increment;
+    const maxHarder=step&&machineStep?Math.min(machineStep,Math.max(5,current*.1)):step;
+    const harder=loads.filter(load=>direction*(load-current)>tolerance&&direction*(load-current)<=maxHarder+tolerance);
+    const sameOrEasier=loads.filter(load=>direction*(load-current)<=(easier?-tolerance:tolerance));
+    const nearest=values=>assisted?values.at(0):values.at(-1);
+    const choice=harder.length?(assisted?harder.at(-1):harder[0]):nearest(sameOrEasier);
+    if(choice===undefined)return unavailable(easier?"No easier confirmed load fits this setup.":"No confirmed load matches or eases the logged load.",prior);
+    const changed=!same(choice,current);
+    let reason=changed?(harder.length?"Reached the rep and RIR targets. Next confirmed step.":"Easier confirmed load for this target or setup."):"Repeat the last comparable load.";
+    if(!prior.direct)reason=(prior.variant?"Comparable exercise":"Same exercise")+" at "+label[prior.location]+". Conservative estimate.";
+    else if(!prior.recent)reason="Older workout history. Conservative start.";
+    else if(!prior.complete)reason="Limited or mixed working sets. Conservative start.";
+    else if(!prior.rirKnown&&!changed)reason="RIR was missing. Repeat the confirmed load.";
+    else if(!changed&&step)reason="The next available step is larger than the progression allows.";
+    const confidence=prior.direct&&prior.recent&&prior.complete&&prior.rirKnown?
+      (!changed&&older.length&&prior.entry.evidenceMode!=="simple"?"High":"Medium"):"Low";
+    return {value:format(choice,setup,assisted),confidence,reason,prior};
+  }
+
+  function forWorkout(gymKey,dateKey){
+    const location=Object.hasOwn(place,gymKey)?place[gymKey]:null;
+    let gym;
+    try{gym=mfEquipment.read()[location];}catch{}
+    return ex=>recommend(ex,{
+      name:getF(ex.id,"name",ex.name),load:getF(ex.id,"load",ex.load||""),
+      reps:getF(ex.id,"reps",ex.reps||""),rir:getF(ex.id,"rir",ex.rir||""),sets:p959GetRequiredSets(ex.id,ex)
+    },gym,location,dateKey);
+  }
+
+  function refresh(){
+    const host=document.getElementById("woExerciseLog"),select=document.getElementById("woDaySelect");
+    if(!host||!select||select.value==="")return;
+    const day=getResolvedDays(logGym).find(item=>item._dayIdx===Number(select.value));
+    if(!day)return;
+    const start=forWorkout(logGym,dKey(tDate));
+    host.querySelectorAll(".wo-ex-block").forEach((block,index)=>{
+      const panel=block.querySelector(".wo-start"),ex=day.exercises[index];
+      if(panel&&ex){
+        const recommendation=start(ex);
+        if(recommendation)panel.outerHTML=markup(recommendation);
+      }
+    });
+  }
+
+  function reviewNext(lines,workout,dateKey){
+    if(!lines.length)return lines;
+    const day=getResolvedDays(workout.gym).find(item=>item._dayIdx===Number(workout.dayIdx));
+    if(!day)return lines;
+    const next=new Date(dateKey.slice(4));
+    next.setUTCDate(next.getUTCDate()+1);
+    const start=forWorkout(workout.gym,dKey(next));
+    const logged=day.exercises.filter(ex=>p1080WorkoutExercise(workout,ex.id));
+    return lines.map(line=>{
+      const ex=logged.find(item=>line.startsWith(getF(item.id,"name",item.name)+":"));
+      const result=ex&&start(ex);
+      if(!result)return line;
+      const name=mfWorkoutEscapeAttr(getF(ex.id,"name",ex.name));
+      const value=result.value?result.value+" · ":"";
+      return name+": "+mfWorkoutEscapeAttr(value+result.confidence+" confidence. "+result.reason);
+    });
+  }
+
+  function markup(result){
+    const escape=mfWorkoutEscapeAttr;
+    const headline=result.value?"Suggested start · "+result.value:"Choose starting load";
+    const prior=result.prior;
+    const date=prior&&new Date(prior.entry.dateKey.slice(4)+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric"});
+    const actual=prior&&(prior.entry.evidenceMode==="simple"?
+      `${prior.entry.summary.setCount} sets · ${escape(prior.load.raw)} · ${prior.repsFloor} lowest reps · RIR ${escape(prior.entry.summary.rirFloor||"unrecorded")}`:
+      prior.entry.validSets.map(set=>escape(`${set.wt||"–"} × ${set.reps}${set.rir?" @ RIR "+set.rir:""}`)).join(" · "));
+    const history=prior?`<details class="wo-start-history"><summary>Logged performance</summary><div>${escape(date)} · ${label[prior.location]} · ${prior.entry.evidenceMode==="simple"?"Per Lift":"Per Set"}<br>${actual}</div></details>`:"";
+    return `<div class="wo-start"><div class="wo-start-title"><strong>${escape(headline)}</strong><span>${result.confidence} confidence</span></div><div>${escape(result.reason)}</div>${history}</div>`;
+  }
+
+  return {forWorkout,markup,refresh,reviewNext};
+})();
