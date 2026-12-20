@@ -44,6 +44,7 @@ function p8492SummarizeBackup(rawOrObj){
     hasOverrides: false,
     hasDraft: false,
     hasRecommendations: false,
+    hasEquipment: false,
     hasAiPrefs: false,
     hasUserProfile: false,
     userProfileSchemaVersion: null,
@@ -90,6 +91,11 @@ function p8492SummarizeBackup(rawOrObj){
       else if(k === DRAFT_KEY) result.hasDraft = true;
       else if(k === LIFECYCLE_KEY) result.hasLifecycle = true;
       else if(k === RECS_KEY) result.hasRecommendations = true;
+      else if(k === "mf-equipment"){
+        result.hasEquipment = true;
+        try { mfEquipment.parse(data[k]); }
+        catch(e){ result.warnings.push("Equipment inventory in this backup is invalid."); }
+      }
       else if(k === AI_PREFS_KEY) result.hasAiPrefs = true;
       else if(k === USER_PROFILE_KEY){
         result.hasUserProfile = true;
@@ -164,6 +170,7 @@ function p8492FormatSummaryLines(s){
     "Tracking Preferences: " + (s.hasUserProfile ? ((s.userProfileTrackingPreset || "Full Coaching virtual default") + " | " + s.userProfileTrackingTimelineEntries + " timeline entr" + (s.userProfileTrackingTimelineEntries===1?"y":"ies")) : "Not included"),
     "Onboarding State: " + (s.hasOnboardingState ? ("Yes — status: " + (s.onboardingStatus || "unknown") + ", step: " + (s.onboardingCurrentStep != null ? s.onboardingCurrentStep : "?")) : "Not included"),
     "Recurring schedules: " + (s.hasRecurringItems ? "yes" : "no") + " | Recurring events: " + (s.hasRecurringEvents ? "yes" : "no"),
+    ...(s.hasEquipment ? ["Gym equipment: included"] : []),
     "Approx size: " + s.approxSizeKB + " KB"
   ];
   if(s.warnings && s.warnings.length){

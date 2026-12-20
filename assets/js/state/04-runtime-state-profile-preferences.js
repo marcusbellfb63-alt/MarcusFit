@@ -873,102 +873,262 @@ function mfTrackingPreferencesDebug(date){
 if(typeof window!=="undefined")window.mfTrackingPreferencesDebug=mfTrackingPreferencesDebug;
 // ── END PHASE 9.5.0 ────────────────────────────────────────────────────────────
 
-// Equipment is independent of program IDs, profile resets and AI preferences.
+// The local inventory is independent of program IDs, profile resets and AI preferences.
 const mfEquipment = (() => {
   const key = "mf-equipment";
-  const flags = {
+  const availability = {unknown:"Unknown",available:"Confirmed available",unavailable:"Confirmed unavailable"};
+  const gear = {
     bench:"Adjustable bench", legCurl:"Leg curl attachment", legExtension:"Leg extension attachment",
-    preacher:"Preacher curl attachment", bands:"Resistance bands", anchor:"Secure band anchor confirmed",
-    rack:"Power rack", safeties:"Rack safeties", cables:"Cable station", pullup:"Pull-up bar",
-    dbPairs:"Matched dumbbells available"
+    preacher:"Preacher curl attachment", bands:"Resistance bands", anchor:"Secure band anchor",
+    rack:"Power rack", safeties:"Compatible rack safeties", pullup:"Pull-up bar"
   };
-  const weights = {bar:"Barbell", db:"Dumbbell maximum (approx.)", kb:"Kettlebell maximum (approx.)"};
-  function defaults(){
-    const blank = {...Object.fromEntries(Object.keys(flags).map(k=>[k,false])),bar:0,db:0,kb:0,plates:[]};
-    return {version:1,clubhouse:blank,home:{...blank,bar:45,db:40,kb:40,
-      plates:[[45,2],[35,2],[25,2],[10,4],[5,2],[2.5,2]],
-      bench:true,legCurl:true,legExtension:true,preacher:true,bands:true}};
+  const machines = {
+    cable:"Cable station", latPulldown:"Lat pulldown", seatedRow:"Seated row", chestPress:"Chest press",
+    shoulderPress:"Shoulder press", legPress:"Leg press", hackSquat:"Hack squat", smith:"Smith machine",
+    legCurl:"Leg curl machine", legExtension:"Leg extension machine", assistedPullupDip:"Assisted pull-up / dip",
+    pecDeck:"Pec deck", calfRaise:"Calf raise"
+  };
+  const counts = {plates:"Plates",db:"Dumbbells",kb:"Kettlebells"};
+  const available = entry=>entry.status==="available";
+  const entries = (labels, make)=>Object.fromEntries(Object.keys(labels).map(id=>[id,make()]));
+
+  function emptyGym(){
+    return {
+      gear:entries(gear,()=>"unknown"),
+      machines:entries(machines,()=>({status:"unknown",increment:null})),
+      bar:{status:"unknown",weight:null},
+      plates:{status:"unknown",items:[]},
+      db:{status:"unknown",items:[],approxMax:null},
+      kb:{status:"unknown",items:[],approxMax:null}
+    };
+  }
+  function empty(){return {version:2,home:emptyGym(),clubhouse:emptyGym()};}
+
+  function marcusHome(){
+    const gym = emptyGym();
+    Object.assign(gym.gear,{
+      bench:"available",legCurl:"available",legExtension:"available",preacher:"available",
+      bands:"available",rack:"unavailable",safeties:"unavailable"
+    });
+    gym.bar = {status:"available",weight:45};
+    gym.plates = {status:"available",items:[[45,2],[35,2],[25,2],[10,4],[5,2],[2.5,2]]};
+    gym.db = {status:"available",items:[],approxMax:40};
+    gym.kb = {status:"available",items:[],approxMax:40};
+    return gym;
   }
 
-  function validate(value){
-    const shape = (obj,model)=>obj && typeof obj==="object" && !Array.isArray(obj) &&
-      Object.keys(obj).length===Object.keys(model).length &&
-      Object.keys(model).every(k=>Object.prototype.hasOwnProperty.call(obj,k));
-    const weight = n=>typeof n==="number" && Math.round(n*100)/100===n && n>=0 && n<=1000;
-    const model = defaults();
-    if(!shape(value,model) || value.version!==1) throw Error("Unsupported equipment inventory.");
-    for(const gym of [value.home,value.clubhouse]){
-      if(!shape(gym,model.home) || Object.keys(flags).some(k=>typeof gym[k]!=="boolean") ||
-        Object.keys(weights).some(k=>!weight(gym[k]))) throw Error("Invalid equipment or weight.");
-      if(!Array.isArray(gym.plates) || gym.plates.length>16 ||
-        gym.plates.some(p=>!Array.isArray(p) || p.length!==2 || !weight(p[0]) || !p[0] ||
-          !Number.isInteger(p[1]) || p[1]<1 || p[1]>20) ||
-        new Set(gym.plates.map(p=>p[0])).size!==gym.plates.length)
-        throw Error("Use each plate size once with a whole count from 1 to 20.");
+  const owns = (obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
+  function shape(obj,model){
+    return obj && typeof obj==="object" && !Array.isArray(obj) &&
+      Object.keys(obj).length===Object.keys(model).length && Object.keys(model).every(k=>owns(obj,k));
+  }
+  const weight = n=>typeof n==="number" && Math.round(n*100)/100===n && n>0 && n<=1000;
+  const status = value=>typeof value==="string" && owns(availability,value);
+  const items = list=>Array.isArray(list) && list.length<=100 &&
+    list.every(row=>Array.isArray(row) && row.length===2 && weight(row[0]) &&
+      Number.isInteger(row[1]) && row[1]>=1 && row[1]<=100) &&
+    new Set(list.map(row=>row[0])).size===list.length;
+
+  function validateGym(gym){
+    const model = emptyGym();
+    if(!shape(gym,model) || !shape(gym.gear,gear) || !shape(gym.machines,machines) ||
+      Object.values(gym.gear).some(value=>!status(value))) throw Error("Invalid equipment inventory.");
+    function validateEntry(entry, template, valueKey, label){
+      if(!shape(entry,template) || !status(entry.status)) throw Error("Invalid "+label+" entry.");
+      if(entry[valueKey]!==null && (!available(entry) || !weight(entry[valueKey])))
+        throw Error(label+" weight or increment requires confirmed availability and a positive value.");
     }
+    validateEntry(gym.bar,model.bar,"weight","Barbell");
+    for(const [id,label] of Object.entries(machines)){
+      validateEntry(gym.machines[id],model.machines[id],"increment",label);
+    }
+    for(const [id,label] of Object.entries(counts)){
+      const entry = gym[id];
+      if(!shape(entry,model[id]) || !status(entry.status) || !items(entry.items))
+        throw Error(label+" needs unique weights and whole quantities from 1 to 100.");
+      if(entry.items.length && !available(entry)) throw Error(label+" weights require confirmed availability.");
+      if(id!=="plates") validateEntry(entry,model[id],"approxMax",label);
+    }
+    for(const [dependent,base] of [["safeties","rack"],["legCurl","bench"],["legExtension","bench"],["preacher","bench"]]){
+      if(gym.gear[dependent]==="available" && gym.gear[base]!=="available")
+        throw Error(gear[dependent]+" requires confirmed "+gear[base].toLowerCase()+".");
+    }
+    return gym;
+  }
+  function validate(value){
+    if(!shape(value,empty()) || value.version!==2) throw Error("Unsupported equipment inventory.");
+    validateGym(value.home);
+    validateGym(value.clubhouse);
     return value;
+  }
+
+  function upgradeLegacy(value){
+    const result = empty();
+    const legacyFlags = [...Object.keys(gear),"cables","dbPairs"];
+    const model = Object.fromEntries([...legacyFlags,"bar","db","kb","plates"].map(id=>[id,null]));
+    if(!shape(value,result)) throw Error("Invalid legacy equipment inventory.");
+    for(const location of ["home","clubhouse"]){
+      const old = value[location];
+      const gym = result[location];
+      if(!shape(old,model) || legacyFlags.some(id=>typeof old[id]!=="boolean") ||
+        ["bar","db","kb"].some(id=>old[id]!==0 && !weight(old[id])) || !items(old.plates))
+        throw Error("Invalid legacy equipment inventory.");
+      for(const id of Object.keys(gear)){
+        if(old[id] && id!=="anchor" && id!=="safeties") gym.gear[id]="available";
+      }
+      for(const id of ["legCurl","legExtension","preacher"]){
+        if(!old.bench) gym.gear[id]="unknown";
+      }
+      if(old.cables) gym.machines.cable.status="available";
+      if(old.bar) gym.bar = {status:"available",weight:old.bar};
+      if(old.plates.length) gym.plates = {status:"available",items:old.plates};
+      for(const id of ["db","kb"]){
+        if(old[id]) gym[id] = {status:"available",items:[],approxMax:old[id]};
+      }
+    }
+    return result;
   }
   function parse(raw){
     if(typeof raw!=="string") throw Error("Invalid equipment record.");
-    return validate(JSON.parse(raw));
+    const value = JSON.parse(raw);
+    return validate(value?.version===1 ? upgradeLegacy(value) : value);
   }
   function read(){
     const raw = localStorage.getItem(key);
-    return raw===null ? defaults() : parse(raw);
+    return raw===null ? empty() : parse(raw);
   }
 
-  // Use only balanced pairs and sum in hundredths of a pound.
+  // Only exact counts of balanced plates contribute to a barbell total.
   function barLoads(gym,limit=1500){
-    if(!gym.bar) return [];
+    validateGym(gym);
+    if(!Number.isFinite(limit) || limit<=0 || !available(gym.bar) ||
+      gym.bar.weight===null || gym.bar.weight>Math.min(limit,1500)) return [];
     const cents = n=>Math.round(n*100);
-    let totals = new Set([cents(gym.bar)]);
-    for(const [size,count] of gym.plates){
-      for(let i=0;i<Math.floor(count/2);i++){
-        for(const load of [...totals]) if(load+2*cents(size)<=cents(limit)) totals.add(load+2*cents(size));
+    const ceiling = Math.floor(Math.min(limit,1500)*100+1e-8);
+    const totals = new Set([cents(gym.bar.weight)]);
+    for(const [size,count] of gym.plates.items){
+      const pair = 2*cents(size);
+      let remaining = Math.floor(count/2);
+      // Groups of 1, 2, 4, ... pairs cover every count up to the total.
+      for(let group=1;remaining>0;group*=2){
+        const pairs = Math.min(group,remaining);
+        const added = pair*pairs;
+        for(const load of [...totals]) if(load+added<=ceiling) totals.add(load+added);
+        remaining -= pairs;
       }
     }
     return [...totals].sort((a,b)=>a-b).map(n=>n/100);
   }
 
+  function capabilities(gym){
+    validateGym(gym);
+    return {
+      anchoredBands:gym.gear.bands==="available" && gym.gear.anchor==="available",
+      rackSafeties:gym.gear.rack==="available" && gym.gear.safeties==="available",
+      pairedDumbbellWeights:gym.db.items.filter(([,quantity])=>quantity>=2).map(([lb])=>lb)
+    };
+  }
+
+  function statusField(name,label,value){
+    const options = Object.entries(availability).map(([id,text])=>
+      '<option value="'+id+'"'+(value===id?' selected':'')+'>'+text+'</option>').join("");
+    return '<label>'+label+'<select class="sync-ta" name="'+name+'">'+options+'</select></label>';
+  }
+  function weightField(name,label,value){
+    return '<label>'+label+' (lb)<input class="sync-ta" name="'+name+'" type="number" inputmode="decimal" min="0.01" max="1000" step="0.01" value="'+(value??"")+'"></label>';
+  }
+  function renderFields(gym){
+    const html = [statusField("bar","Barbell",gym.bar.status),weightField("barWeight","Exact barbell weight",gym.bar.weight)];
+    for(const [id,label] of Object.entries(counts)){
+      html.push(statusField(id,label,gym[id].status));
+      html.push('<label>'+label+' by lb × quantity<textarea class="sync-ta" rows="2" name="'+id+'Items" placeholder="10 x 2, 15 x 1">'+
+        gym[id].items.map(pair=>pair.join(" x ")).join(", ")+'</textarea></label>');
+      if(id!=="plates") html.push(weightField(id+"Max","Approximate "+label.toLowerCase()+" maximum",gym[id].approxMax));
+    }
+    html.push('<details class="equipment-group"><summary>Bench, rack and accessories</summary>');
+    for(const [id,label] of Object.entries(gear)) html.push(statusField(id,label,gym.gear[id]));
+    html.push('</details><details class="equipment-group"><summary>Machines</summary>');
+    for(const [id,label] of Object.entries(machines)){
+      const machine = gym.machines[id];
+      html.push(statusField(id+"Machine",label,machine.status),weightField(id+"Increment",label+" confirmed increment",machine.increment));
+    }
+    html.push("</details>");
+    return html.join("");
+  }
+
+  function readFields(fields){
+    const gym = emptyGym();
+    const number = name=>fields[name].value===""?null:fields[name].valueAsNumber;
+    gym.bar = {status:fields.bar.value,weight:number("barWeight")};
+    for(const id of Object.keys(counts)){
+      const value = fields[id+"Items"].value.trim();
+      gym[id].status = fields[id].value;
+      gym[id].items = value ? value.split(",").map(entry=>{
+        const match = entry.match(/^\s*(\d+(?:\.\d{1,2})?)\s*[xX×]\s*(\d+)\s*$/);
+        if(!match) throw Error("Enter weights and quantities like 45 x 2, 10 x 4.");
+        return [Number(match[1]),Number(match[2])];
+      }) : [];
+      if(id!=="plates") gym[id].approxMax=number(id+"Max");
+    }
+    for(const id of Object.keys(gear)) gym.gear[id]=fields[id].value;
+    for(const id of Object.keys(machines)){
+      gym.machines[id] = {status:fields[id+"Machine"].value,increment:number(id+"Increment")};
+    }
+    return gym;
+  }
+
   function edit(panel){
     if(!panel.open || panel.querySelector("form")) return;
     const location = panel.dataset.gym;
-    let snapshot;
-    try { snapshot = JSON.stringify(read()[location]); }
-    catch { panel.querySelector("output").textContent="Cannot read equipment. Check storage or restore a valid backup."; return; }
-    const gym = JSON.parse(snapshot);
+    const output = panel.querySelector("output");
+    let gym;
+    try { gym = read()[location]; }
+    catch { output.textContent="Cannot read equipment. Check storage or restore a valid backup."; return; }
+    let snapshot = JSON.stringify(gym);
     const form = document.createElement("form");
-    const status = panel.querySelector("output");
-    form.innerHTML = Object.entries(weights).map(([id,label])=>
-      '<label>'+label+' (lb)<input class="sync-ta" name="'+id+'" type="number" inputmode="decimal" min="0" max="1000" step="0.01" required value="'+gym[id]+'"></label>'
-    ).join("") +
-      '<label>Plates in lb x total count, separated by commas<textarea class="sync-ta" rows="3" name="plates" placeholder="45 x 2, 10 x 4">'+
-      gym.plates.map(pair=>pair.join(" x ")).join(", ")+'</textarea></label>'+
-      Object.entries(flags).map(([id,label])=>'<label class="equipment-option"><input type="checkbox" name="'+id+'" '+(gym[id]?'checked':'')+'>'+label+'</label>').join("")+
-      '<button class="big-btn btn-sync" type="submit">Save '+(location==="home"?"Home":"Clubhouse")+' equipment</button>';
-    form.oninput = ()=>{status.textContent="Unsaved changes";};
+    const fields = document.createElement("div");
+    fields.innerHTML = renderFields(gym);
+    if(location==="home"){
+      const template = document.createElement("button");
+      template.type = "button";
+      template.className = "big-btn btn-copy";
+      template.textContent = "Fill empty Home inventory with Marcus’s setup";
+      template.onclick = ()=>{
+        if(form.dataset.dirty) return;
+        fields.innerHTML = renderFields(marcusHome());
+        template.hidden = true;
+        form.dataset.dirty = "true";
+        output.textContent = "Marcus’s setup loaded. Review and save to confirm.";
+      };
+      template.hidden = snapshot!==JSON.stringify(emptyGym());
+      form.appendChild(template);
+    }
+    form.appendChild(fields);
+    const save = document.createElement("button");
+    save.type = "submit";
+    save.className = "big-btn btn-sync";
+    save.textContent = "Save "+(location==="home"?"Home":"Clubhouse")+" equipment";
+    form.appendChild(save);
+    form.oninput = ()=>{
+      form.dataset.dirty = "true";
+      const template = form.querySelector('button[type="button"]');
+      if(template) template.hidden = true;
+      output.textContent="Unsaved changes";
+    };
     form.onsubmit = event=>{
       event.preventDefault();
       try {
         const store = read();
         if(JSON.stringify(store[location])!==snapshot) throw Error("Equipment changed elsewhere. Reload before editing.");
-        const next = store[location];
-        for(const id of Object.keys(weights)) next[id]=form.elements[id].valueAsNumber;
-        for(const id of Object.keys(flags)) next[id]=form.elements[id].checked;
-        const plates = form.elements.plates.value.trim();
-        next.plates = plates ? plates.split(",").map(entry=>{
-          const match = entry.match(/^\s*(\d+(?:\.\d{1,2})?)\s*[xX\u00d7]\s*(\d+)\s*$/);
-          if(!match) throw Error("Enter plates like 45 x 2, 10 x 4 or leave blank.");
-          return [Number(match[1]),Number(match[2])];
-        }) : [];
+        store[location] = readFields(form.elements);
         validate(store);
         try { localStorage.setItem(key,JSON.stringify(store)); }
         catch { throw Error("Save failed. Check available device storage."); }
-        snapshot = JSON.stringify(next);
-        status.textContent="Equipment saved on this device.";
-      } catch(error){ status.textContent=error.message; }
+        snapshot = JSON.stringify(store[location]);
+        output.textContent="Equipment saved on this device.";
+      } catch(error){ output.textContent=error.message; }
     };
-    panel.insertBefore(form,status);
+    panel.insertBefore(form,output);
   }
-  return {key,flags,weights,parse,validate,read,barLoads,edit};
+  return {key,parse,validate,read,barLoads,capabilities,edit};
 })();
