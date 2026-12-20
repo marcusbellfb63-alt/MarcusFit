@@ -5,7 +5,7 @@ const SCHEMA_VERSION = 1;
 
 // Identify all localStorage keys owned by MarcusFit
 function p8IsMarcusFitKey(key){
-  return key.startsWith("day-") || key === OVR || key === DRAFT_KEY || key === LIFECYCLE_KEY || key === RECS_KEY || key === AI_PREFS_KEY || key === USER_PROFILE_KEY || key === ONBOARDING_KEY || key === PROGRAM_PROPOSAL_KEY || key === "mf-recurring-items" || key === "mf-recurring-events" || key === "mf-habit-definitions" || key === "mf-habit-proposal";
+  return key === "mf-equipment" || key.startsWith("day-") || key === OVR || key === DRAFT_KEY || key === LIFECYCLE_KEY || key === RECS_KEY || key === AI_PREFS_KEY || key === USER_PROFILE_KEY || key === ONBOARDING_KEY || key === PROGRAM_PROPOSAL_KEY || key === "mf-recurring-items" || key === "mf-recurring-events" || key === "mf-habit-definitions" || key === "mf-habit-proposal";
 }
 
 function p8GetMarcusFitKeys(){
@@ -214,6 +214,7 @@ function p8ValidateBackup(raw){
   if(!parsed.exportedAt || !parsed.data){
     throw new Error("Backup is missing required fields (exportedAt or data).");
   }
+  if(Object.prototype.hasOwnProperty.call(parsed.data,"mf-equipment")) mfEquipment.parse(parsed.data["mf-equipment"]);
   return parsed;
 }
 

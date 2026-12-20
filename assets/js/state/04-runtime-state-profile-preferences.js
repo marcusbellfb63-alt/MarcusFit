@@ -872,3 +872,62 @@ function mfTrackingPreferencesDebug(date){
 }
 if(typeof window!=="undefined")window.mfTrackingPreferencesDebug=mfTrackingPreferencesDebug;
 // ── END PHASE 9.5.0 ────────────────────────────────────────────────────────────
+
+// Equipment is independent of program IDs, profile resets and AI preferences.
+const mfEquipment = (() => {
+  const key = "mf-equipment";
+  const flags = {
+    bench:"Adjustable bench", legCurl:"Leg curl attachment", legExtension:"Leg extension attachment",
+    preacher:"Preacher curl attachment", bands:"Resistance bands", anchor:"Secure band anchor confirmed",
+    rack:"Power rack", safeties:"Rack safeties", cables:"Cable station", pullup:"Pull-up bar",
+    dbPairs:"Matched dumbbells available"
+  };
+  const weights = {bar:"Barbell", db:"Dumbbell maximum (approx.)", kb:"Kettlebell maximum (approx.)"};
+  function defaults(){
+    const blank = {...Object.fromEntries(Object.keys(flags).map(k=>[k,false])),bar:0,db:0,kb:0,plates:[]};
+    return {version:1,clubhouse:blank,home:{...blank,bar:45,db:40,kb:40,
+      plates:[[45,2],[35,2],[25,2],[10,4],[5,2],[2.5,2]],
+      bench:true,legCurl:true,legExtension:true,preacher:true,bands:true}};
+  }
+
+  function validate(value){
+    const shape = (obj,model)=>obj && typeof obj==="object" && !Array.isArray(obj) &&
+      Object.keys(obj).length===Object.keys(model).length &&
+      Object.keys(model).every(k=>Object.prototype.hasOwnProperty.call(obj,k));
+    const weight = n=>typeof n==="number" && Math.round(n*100)/100===n && n>=0 && n<=1000;
+    const model = defaults();
+    if(!shape(value,model) || value.version!==1) throw Error("Unsupported equipment inventory.");
+    for(const gym of [value.home,value.clubhouse]){
+      if(!shape(gym,model.home) || Object.keys(flags).some(k=>typeof gym[k]!=="boolean") ||
+        Object.keys(weights).some(k=>!weight(gym[k]))) throw Error("Invalid equipment or weight.");
+      if(!Array.isArray(gym.plates) || gym.plates.length>16 ||
+        gym.plates.some(p=>!Array.isArray(p) || p.length!==2 || !weight(p[0]) || !p[0] ||
+          !Number.isInteger(p[1]) || p[1]<1 || p[1]>20) ||
+        new Set(gym.plates.map(p=>p[0])).size!==gym.plates.length)
+        throw Error("Use each plate size once with a whole count from 1 to 20.");
+    }
+    return value;
+  }
+  function parse(raw){
+    if(typeof raw!=="string") throw Error("Invalid equipment record.");
+    return validate(JSON.parse(raw));
+  }
+  function read(){
+    const raw = localStorage.getItem(key);
+    return raw===null ? defaults() : parse(raw);
+  }
+
+  // Use only balanced pairs and sum in hundredths of a pound.
+  function barLoads(gym,limit=1500){
+    if(!gym.bar) return [];
+    const cents = n=>Math.round(n*100);
+    let totals = new Set([cents(gym.bar)]);
+    for(const [size,count] of gym.plates){
+      for(let i=0;i<Math.floor(count/2);i++){
+        for(const load of [...totals]) if(load+2*cents(size)<=cents(limit)) totals.add(load+2*cents(size));
+      }
+    }
+    return [...totals].sort((a,b)=>a-b).map(n=>n/100);
+  }
+  return {key,flags,weights,parse,validate,read,barLoads};
+})();
