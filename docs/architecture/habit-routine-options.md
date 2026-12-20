@@ -96,6 +96,6 @@ unchanged assertions through a temporary, untracked preloader. No test assertion
 or runtime behavior is disabled. All 25 test files pass with this workaround.
 Localhost Chromium QA at a 390 × 844 touch viewport verifies the proposal,
 Challenging/Easy selection, switch clearing, focus, save/reload persistence,
-one-opportunity adherence, and unrelated-store preservation. Safari and an
-installed iPhone Home Screen app were not available and remain required before
-acceptance.
+one-opportunity adherence, and unrelated-store preservation. Marcus later
+reported passing real-device QA and explicitly accepted PR #27 at implementation
+head `f3b3209d7cc972d737c04234f573f8710a146f35`.

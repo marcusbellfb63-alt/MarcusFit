@@ -4,7 +4,7 @@ Personal mobile-first fitness tracker for workout logging, daily metrics, progre
 
 ## Current Version
 
-MarcusFit 10.12.2 — Habit Routine Options candidate
+MarcusFit 10.12.2 — Habit Routine Options
 
 ## Architecture
 
@@ -151,14 +151,14 @@ const LIFECYCLE_VERSION = APP_VERSION;
 
 Both are declared in `assets/js/core/01-app-constants.js`. Backup `appVersion`, lifecycle default `lifecycleVersion`, migration targets, and export strings reference these constants.
 
-## Current feature candidate
+## Accepted feature release
 
 - 10.12.2 starts from accepted 10.12.1 production merge `261952c461272da40ad4edb2ad4c80cbc4fe0383` and tree `65b4fa1f8971c8edc281331df84a76cdc41fbf2a`
 - Existing daily Habits may offer mutually exclusive routine options while retaining one stable parent ID, one daily adherence opportunity, and routine-specific instructions
 - Switching routines clears completion/value while retaining notes; saved history keeps routine name/target snapshots, and legacy completion compatibility remains intact
 - Weekly goals and nonconsecutive-day guidance are advisory; AI Sync proposal review/apply/undo and raw backup validation preserve the existing protected boundaries
 - Core AI Sync, base program `P`, lifting, Basketball, storage keys, classic-script order, and accepted release artifacts remain unchanged
-- 10.12.2 remains a draft candidate pending real-iPhone Safari and installed Home Screen/PWA QA plus explicit Marcus acceptance
+- Marcus reported passing real-device QA and explicitly accepted PR #27 at implementation head `f3b3209d7cc972d737c04234f573f8710a146f35`.
 
 ## Acceptance Record
 
@@ -206,4 +206,4 @@ Both are declared in `assets/js/core/01-app-constants.js`. Backup `appVersion`, 
 - **v10.11.2** — Post-Merge Acceptance Housekeeping (accepted)
 - **v10.12.0** — Simple Fitness Log + Streamlined Setup (accepted)
 - **v10.12.1** — AI Sync Composite Contract Hotfix (accepted)
-- **v10.12.2** — Habit Routine Options (current candidate)
+- **v10.12.2** — Habit Routine Options (accepted)

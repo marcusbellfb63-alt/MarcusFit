@@ -2,7 +2,7 @@
 
 Use a localhost HTTP server and a backup/test profile. Keep production data
 separate. Test iPhone Safari and Home Screen plus a desktop keyboard/browser.
-This candidate remains draft until Marcus explicitly accepts manual QA.
+This checklist records the real-device acceptance for PR #27.
 
 1. Load an existing daily Mobility Reset Habit and historical completions.
    Import `docs/examples/hip-routine-options.sync.txt`. Verify import opens a
@@ -28,7 +28,7 @@ This candidate remains draft until Marcus explicitly accepts manual QA.
 8. Verify text size/zoom, narrow screens, keyboard selection, focus after a
    selection change, and proposal scrolling. Confirm lifting, Basketball,
    ordinary Habits, preference-off dates, and existing Sync workflows behave
-   as before. Do not merge before explicit acceptance.
+   as before.
 
 ## Pre-acceptance verification — 2026-10-17
 
@@ -48,9 +48,7 @@ This candidate remains draft until Marcus explicitly accepts manual QA.
   committed-range and working-tree `git diff --check`, and accepted-release
   immutability pass.
 
-Remaining acceptance QA: complete steps 1–8 in real iPhone Safari and the
-installed Home Screen app, including keyboard/desktop coverage where noted.
-Pay particular attention to persistence after fully terminating the Home Screen
-app, historical-date isolation, Habit Manager Cancel/Save boundaries, backup
-restore in an isolated profile, text zoom, proposal scrolling/body lock, and
-console sanity. Explicit acceptance is still required before merge.
+## Real-device acceptance
+
+Marcus reported that real-device QA passed and explicitly accepted PR #27 at
+implementation head `f3b3209d7cc972d737c04234f573f8710a146f35`.
