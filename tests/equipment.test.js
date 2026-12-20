@@ -82,8 +82,22 @@ assert.equal(storage["third-party"],"keep me");
 assert.equal(eq.read().clubhouse.machines.legPress.increment,10);
 assert.equal(eq.read().home.machines.legPress.status,"unknown");
 
+const confirmed={version:1,home:{},clubhouse:{legPress:{increment:10,loads:[50,60,70],sameMachineHistory:true}}};
+const confirmedRaw=JSON.stringify(confirmed,null,2);
+ctx.p8ExecuteRestore(ctx.p8ValidateBackup(make({[eq.key]:raw,[eq.settingsKey]:confirmedRaw})));
+assert.deepEqual([...eq.read().clubhouse.machines.legPress.loads],[50,60,70]);
+assert.equal(eq.read().clubhouse.machines.legPress.sameMachineHistory,true);
+assert.equal(ctx.p8BuildBackup().data[eq.key],raw);
+assert.equal(ctx.p8BuildBackup().data[eq.settingsKey],confirmedRaw);
+const mismatched=JSON.parse(raw);
+mismatched.clubhouse.machines.legPress.increment=5;
+storage[eq.key]=JSON.stringify(mismatched);
+assert.equal(eq.read().clubhouse.machines.legPress.loads,undefined);
+assert.throws(()=>ctx.p8ValidateBackup(make({[eq.key]:raw,[eq.settingsKey]:"{"})));
+
 ctx.p8ExecuteRestore(ctx.p8ValidateBackup(make({[eq.key]:legacy})));
 assert.equal(storage[eq.key],legacy);
+assert.equal(storage[eq.settingsKey],undefined);
 assert.equal(eq.read().version,2);
 const oldBackup = make({"day-2026-11-01":"{}"});
 assert.equal(ctx.p8492SummarizeBackup(oldBackup).hasEquipment,false);
