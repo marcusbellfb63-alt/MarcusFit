@@ -1,5 +1,9 @@
 # Equipment inventory
 
+Milestone 1 passed Marcus’s real-device iPhone QA at
+`687bb254ad7b995829939c77f1e338171081bc0d` and was explicitly accepted in PR #28.
+The production merge is identified by the `v10.12.3` release tag.
+
 Sync → Profile → Gym equipment owns two independent inventories with stable location keys `home` and `clubhouse`. A missing record presents both locations as unknown. The Home editor offers Marcus’s setup as an explicit preset for an empty inventory. Review and save it to confirm the listed equipment. The preset includes the 45 lb bar, listed plate counts, adjustable bench and attachments, bands, and approximate 40 lb dumbbell and kettlebell maximums. Exact handheld weights, matched pairs and secure anchoring require confirmation.
 
 ## Version 2 schema

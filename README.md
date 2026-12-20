@@ -153,6 +153,8 @@ Both are declared in `assets/js/core/01-app-constants.js`. Backup `appVersion`, 
 
 ## Accepted feature release
 
+- **v10.12.3 · Equipment Inventory (Milestone 1)** adds independent Home and Clubhouse inventories with exact weight counts, optional machine increments, and backup/restore support. Marcus accepted PR #28 after iPhone QA at `687bb254ad7b995829939c77f1e338171081bc0d`. The release tag identifies the exact production merge. The running app still displays its tested `10.12.2` runtime version. See the [equipment inventory and storage contract](docs/architecture/equipment-inventory.md).
+
 - 10.12.2 starts from accepted 10.12.1 production merge `261952c461272da40ad4edb2ad4c80cbc4fe0383` and tree `65b4fa1f8971c8edc281331df84a76cdc41fbf2a`
 - Existing daily Habits may offer mutually exclusive routine options while retaining one stable parent ID, one daily adherence opportunity, and routine-specific instructions
 - Switching routines clears completion/value while retaining notes; saved history keeps routine name/target snapshots, and legacy completion compatibility remains intact
