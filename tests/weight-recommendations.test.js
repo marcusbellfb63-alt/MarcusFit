@@ -49,9 +49,13 @@ function useInventory(){
 }
 function exercise(id,name,load,reps="8–12",rir="2",sets=3){return exercises[id]={id,name,load,reps,rir,sets};}
 function date(day){return "2026-12-"+String(day).padStart(2,"0");}
-function save(day,ex,entry,gym="home",mode="full",dayIdx=0){
+function save(day,ex,entry,gym="home",mode="full",dayIdx=0,snapshot=true){
   const key="day-"+(typeof day==="number"?date(day):day)+"-wo";
-  storage[key]=JSON.stringify({gym,dayIdx,liftingDetail:mode,exercises:{[ex.id]:entry}});
+  const workout={gym,dayIdx:0,liftingDetail:mode,exercises:{[ex.id]:entry}};
+  if(snapshot)context.starts.captureIdentity(workout,{});
+  workout.dayIdx=dayIdx;
+  storage[key]=JSON.stringify(workout);
+  return storage[key];
 }
 function rows(wt,reps,rir="2",count=3){return {sets:Array.from({length:count},()=>({wt,reps:String(reps),rir}))};}
 function summary(load,reps,rirFloor="2",setCount=3){return {sets:[],summary:{version:1,load,repsFloor:String(reps),rirFloor,setCount}};}
@@ -155,6 +159,163 @@ assert.equal(start(stale).value,undefined);
 const legacy=exercise("legacy","DB Single-Arm Row","Choose a dumbbell");
 save(8,legacy,rows("20 lb",12),null);
 assert.equal(start(legacy).value,undefined);
+
+// A defensible mixed-load baseline requires repeated successful later sets at the easier load.
+const mixed=exercise("mixed","DB Lateral Raise","15–40 lb");
+const set=(wt,reps,rir="2")=>({wt,reps:String(reps),rir});
+save(2,mixed,{sets:[set("30 lb each",7,"0"),set("20 lb each",10),set("20 lb each",9)]});
+assert.equal(start(mixed).value,"20 lb each");
+assert.equal(start(mixed).confidence,"Low");
+assert.match(start(mixed).reason,/Repeated easier sets/);
+for(const sets of [
+  [set("30 lb each",10),set("22.5 lb each",9),set("20 lb each",9)],
+  [set("30 lb each",10),set("20 lb each",9),set("30 lb each",8)],
+  [set("30 lb each",10),set("20 lb each",9),set("20 lb each",7)],
+  [set("30 lb each",10),set("20 lb each",9),set("20 lb each",9,"0")],
+  [set("30 lb each",10),set("20 lb each",9),set("20 lb each",9,"")],
+  [set("30 lb each",10),set("20 lb each",9),set("20 lb each",9),set("","")],
+  [set("30 lb each",10),set("20 lb each",9),set("20 lb each","")],
+  [set("30 lb each",10),set("20 lb each",9)]
+]){
+  save(3,mixed,{sets});
+  assert.equal(start(mixed).value,undefined,"The unresolved latest working sets take priority over the earlier valid baseline");
+  assert.match(context.starts.markup(start(mixed)),/Logged performance/);
+}
+save(3,mixed,rows("20 lb each",12,"2",1));
+assert.equal(start(mixed).value,undefined);
+
+// Snapshot agreement uses location, the resolved movement name, equipment and load convention.
+const changed=exercise("changed","DB Floor Press","15–40 lb");
+const changedRaw=save(4,changed,rows("20 lb each",10));
+save(5,changed,rows("20 lb each",10));
+assert.equal(start(changed).confidence,"High");
+changed.name="DB Crush Press";
+assert.equal(start(changed).value,undefined);
+assert.match(start(changed).reason,/exercise or setup could not be verified/);
+changed.name="Kettlebell Floor Press";
+assert.equal(start(changed).value,undefined);
+const oldWorkout=JSON.parse(changedRaw),resave={gym:"home",dayIdx:0,exercises:{[changed.id]:rows("20 lb each",10)}};
+context.starts.captureIdentity(resave,oldWorkout);
+assert.deepEqual(resave.exercises[changed.id].loadIdentity,oldWorkout.exercises[changed.id].loadIdentity);
+const edited={gym:"home",dayIdx:0,exercises:{[changed.id]:rows("15 lb",9)}};
+context.starts.captureIdentity(edited,oldWorkout);
+assert.equal(edited.exercises[changed.id].loadIdentity.name,"DB Floor Press");
+assert.equal(edited.exercises[changed.id].loadIdentity.ambiguous,true);
+assert.equal(oldWorkout.exercises[changed.id].loadIdentity.ambiguous,undefined);
+oldWorkout.exercises[changed.id].note="Existing note";
+context.p950IsTrackingEnabled=(module)=>module!=="modules.sessionNotes";
+const dormant=context.p85PreserveDormantWorkoutFields({exercises:{}},oldWorkout,date(4));
+assert.equal(dormant.exercises[changed.id].loadIdentity,oldWorkout.exercises[changed.id].loadIdentity);
+delete context.p950IsTrackingEnabled;
+const noSnapshot={gym:"home",dayIdx:0,exercises:{[changed.id]:rows("20 lb",10)}};
+context.starts.captureIdentity({gym:"home",dayIdx:0,exercises:{[changed.id]:rows("20 lb",10)}},noSnapshot);
+assert.equal(noSnapshot.exercises[changed.id].loadIdentity,undefined);
+const sameName=exercise("same-name","Goblet Squat","15–50 lb DB");
+save(3,sameName,rows("20 lb",10));
+sameName.load="15–50 lb KB";
+assert.equal(start(sameName).value,undefined,"Changing equipment alone invalidates the snapshot match");
+const legacyTarget=exercise("old-builtin","DB Lateral Raise","15–40 lb");
+context.P.home=[{exercises:[{...legacyTarget}]}];
+save(4,legacyTarget,rows("20 lb each",12),"home","full",0,false);
+save(5,legacyTarget,rows("20 lb each",12),"home","full",0,false);
+assert.equal(start(legacyTarget).value,"20 lb each");
+assert.equal(start(legacyTarget).confidence,"Low");
+legacyTarget.name="DB Front Raise";
+assert.equal(start(legacyTarget).value,undefined,"A legacy ID does not establish a changed movement");
+const legacyCustom=exercise("old-custom","DB Lateral Raise","15–40 lb");
+save(6,legacyCustom,rows("20 lb each",12),"home","full",0,false);
+assert.equal(start(legacyCustom).value,undefined,"Legacy custom identity is unknown without a snapshot");
+
+// Each display convention can be manually logged and reused without changing its meaning.
+home.db.items=[[15,2],[20,2],[22.5,2],[25,1]];
+useInventory();
+const roundTrips=[
+  [exercise("round-each","DB Lateral Raise","20–25 lb"),"home","20 lb each","20 lb total","each"],
+  [exercise("round-side","DB Single-Arm Row","20–25 lb","8–12 each"),"home","20 lb per side","20 lb each","side"],
+  [exercise("round-total","Barbell Deadlift","55–100 lb"),"home","55 lb total","55 lb per side","total"],
+  [exercise("round-assist","Assisted Pull-Up","60–100 lb assistance"),"partial","90 lb assistance","90 lb assistance per side",""]
+];
+function saveFromForm(day,ex,gym,mode,load){
+  const fields={wt:load,reps:"10",rir:"2",summaryLoad:load,summarySetCount:"3",summaryReps:"10",summaryRir:"2"};
+  context.logGym=gym;
+  context.document={
+    getElementById(id){return id==="woExerciseLog"?{dataset:{liftingDetail:mode}}:id==="woDaySelect"?{value:"0"}:null;},
+    querySelector(selector){
+      const field=selector.match(/\[data-field="([^"]+)"\]/)?.[1];
+      return selector.includes(`[data-exid="${ex.id}"]`)&&Object.hasOwn(fields,field)?{value:fields[field]}:null;
+    }
+  };
+  const workout=context.collectWoData();
+  context.starts.captureIdentity(workout,{});
+  storage["day-"+date(day)+"-wo"]=JSON.stringify(workout);
+}
+for(const [ex,gym,expected,wrong,convention] of roundTrips){
+  if(gym==="partial")save(6,ex,rows("90 lb assistance",10),gym);
+  const display=start(ex,gym).value;
+  assert.equal(display,expected);
+  const parsed=context.p1080ExactLoad(display,context.p959GetExerciseMetricProfile(ex.id,ex));
+  assert(parsed.safe);
+  assert.equal(parsed.convention,convention);
+  saveFromForm(8,ex,gym,"full",display);
+  assert.equal(start(ex,gym).value,display);
+  saveFromForm(9,ex,gym,"simple",display);
+  assert.equal(start(ex,gym).value,display);
+  save(10,ex,summary(wrong,10),gym,"simple");
+  assert.equal(start(ex,gym).value,undefined);
+}
+const kg=exercise("kg","DB Lateral Raise","8–14 kg");
+save(7,kg,summary("20 lb each",10),"home","simple");
+assert.equal(start(kg).value,"20 lb each","An explicit lb suggestion round-trips under a kg prescription");
+
+// A confirmed cable station cannot stand in for any dedicated machine, even within one gym.
+for(const machine of ["cable","latPulldown","seatedRow","chestPress"]){
+  clubhouse.machines[machine]={status:"available",increment:5,loads:machine==="cable"?[15,20,25]:[50,55,60],sameMachineHistory:true};
+}
+useInventory();
+for(const name of ["Seated Cable Row","Lat Pulldown (Cable)","Seated Row","Chest Press","Leg Curl"]){
+  const ex=exercise("ambiguous-"+name,name,"15–75 lb");
+  save(6,ex,rows("20 lb",10),"partial");
+  assert.equal(start(ex,"partial").value,undefined,name);
+}
+const cable=exercise("cable-name","Lat Pulldown (Cable Station)","15–75 lb");
+save(6,cable,rows("20 lb",10),"partial");
+assert.equal(start(cable,"partial").value,"20 lb");
+cable.name="Lat Pulldown (Dedicated Machine)";
+assert.equal(start(cable,"partial").value,undefined,"Renaming a cable lift cannot make its load dedicated-machine evidence");
+const dedicated=exercise("dedicated","Seated Row (Machine)","15–75 lb");
+save(6,dedicated,rows("55 lb",10),"partial");
+assert.equal(start(dedicated,"partial").value,"55 lb");
+
+const guarded=exercise("guarded","DB Lateral Raise","15–25 lb");
+guarded.blurb="Start at 95 lb and push to failure.";
+save(5,guarded,rows("20 lb each",12));
+const guardedStart=context.starts.forWorkout("home","day-"+date(20));
+assert.equal(guardedStart(guarded,"safer_hold").value,"20 lb each");
+assert.match(guardedStart(guarded,"safer_hold").reason,/more in reserve/);
+assert.equal(guardedStart(guarded,"target_reset").value,"20 lb each");
+assert.match(guardedStart(guarded,"target_reset").reason,/load reset/);
+const capped=exercise("capped","DB Floor Press","15–25 lb");
+capped.blurb="Use 50 lb dumbbells and do three hard sets.";
+save(2,capped,rows("50 lb each",11));
+save(5,capped,rows("20 lb each",12));
+save(7,guarded,rows("20 lb each",8,"0"));
+const blocks=[];
+context.getEffectiveDayMeta=()=>({});
+context.renderWoRecs=()=>{};
+context.logGym="home";
+context.tDate=new Date(date(20)+"T12:00:00Z");
+context.document={
+  getElementById(id){return id==="woExerciseLog"?{appendChild:block=>blocks.push(block)}:id==="woDaySelect"?{value:"0"}:id==="woDayNoteOut"?{}:null;},
+  createElement(){return {querySelectorAll:()=>[],querySelector:()=>null};},
+  querySelectorAll:()=>blocks
+};
+context.renderWoExercises();
+const holdHtml=blocks.find(block=>block.innerHTML.includes('data-exid="guarded"')).innerHTML;
+assert.match(holdHtml,/RIR\*[\s\S]*Stop with more reps in reserve/);
+assert.doesNotMatch(holdHtml,/95 lb|push to failure|@ 15–25 lb/);
+const resetHtml=blocks.find(block=>block.innerHTML.includes('data-exid="capped"')).innerHTML;
+assert.match(resetHtml,/Programmed load reset/);
+assert.doesNotMatch(resetHtml,/Use 50 lb dumbbells|@ 15–25 lb/);
 
 const saved = storage[context.equipment.settingsKey];
 assert.deepEqual(JSON.parse(JSON.stringify(context.equipment.parseSettings(saved))),JSON.parse(saved));

@@ -717,13 +717,14 @@ function p1080GetExerciseHistory(exId,options){
       if(context&&workout.dayIdx!==undefined&&workout.dayIdx!==null&&workout.dayIdx!==""&&parseInt(workout.dayIdx,10)!==context.dayIdx)return out;
       const exercise=p1080WorkoutExercise(workout,exId);if(!exercise)return out;
       const allSets=Array.isArray(exercise.sets)?exercise.sets:[];
+      const identity=opts.includeIdentity?{loadIdentity:exercise.loadIdentity}:{};
       if(workout.liftingDetail==="simple"){
         const summary=p1111NormalizeSimpleSummary(exercise.summary);
-        if(summary||opts.includeIncomplete)out.push({dateKey:dateKey,validSets:[],allSets:[],gym:workout.gym||null,dayIdx:workout.dayIdx,legacyContext:!workout.gym||workout.dayIdx===undefined,evidenceMode:"simple",summary:summary,rawSummary:exercise.summary||null});
+        if(summary||opts.includeIncomplete)out.push({dateKey:dateKey,validSets:[],allSets:[],gym:workout.gym||null,dayIdx:workout.dayIdx,legacyContext:!workout.gym||workout.dayIdx===undefined,evidenceMode:"simple",summary:summary,rawSummary:exercise.summary||null,...identity});
         return out;
       }
       const validSets=allSets.filter(function(set){const reps=parseFloat(set&&set.reps);return Number.isFinite(reps)&&reps>0;});
-      if(validSets.length||opts.includeIncomplete)out.push({dateKey:dateKey,validSets:validSets,allSets:allSets,gym:workout.gym||null,dayIdx:workout.dayIdx,legacyContext:!workout.gym||workout.dayIdx===undefined});
+      if(validSets.length||opts.includeIncomplete)out.push({dateKey:dateKey,validSets:validSets,allSets:allSets,gym:workout.gym||null,dayIdx:workout.dayIdx,legacyContext:!workout.gym||workout.dayIdx===undefined,...identity});
     }catch(e){}
     return out;
   },[]);
@@ -765,12 +766,15 @@ function p1080ExactLoad(raw,profile){
   if(!original||/[-–]\s*\d/.test(original)||/^(bodyweight|bw)\b/i.test(original))return {raw:original,safe:false,numeric:null};
   const match=original.match(/^(\d+(?:\.\d+)?)(.*)$/);if(!match)return {raw:original,safe:false,numeric:null};
   const suffix=match[2]||"";
-  if(suffix&&!/^\s*(?:(?:lb|lbs|kg)\b)?(?:\s*(?:\/\s*side|per\s+side|db|dbs|dumbbell|dumbbells|barbell|bb|assist|assisted|assistance))*\s*$/i.test(suffix))return {raw:original,safe:false,numeric:null};
+  if(suffix&&!/^\s*(?:(?:lb|lbs|kg)\b)?(?:\s*(?:\/\s*side\b|per\s+side\b|\beach\b|\btotal\b|db|dbs|dumbbell|dumbbells|barbell|bb|assist|assisted|assistance))*\s*$/i.test(suffix))return {raw:original,safe:false,numeric:null};
   const normalized=p959NormalizeLoggedLoad(original,profile);
   if(normalized.numeric===null||normalized.nonLoadType)return {raw:original,safe:false,numeric:null};
   const unit=normalized.unit||(profile&&profile.unit)||"lb";
-  const shape=(unit+"|"+(normalized.perSide?"side":"")+"|"+(normalized.assistance?"assist":"")+"|"+(normalized.equipment||"")).toLowerCase();
-  return {raw:original,safe:true,numeric:normalized.numeric,unit:unit,shape:shape,suffix:suffix};
+  const conventions=[normalized.perSide?"side":"",/\beach\b/i.test(suffix)?"each":"",/\btotal\b/i.test(suffix)?"total":""].filter(Boolean);
+  if(conventions.length>1)return {raw:original,safe:false,numeric:null};
+  const convention=conventions[0]||"";
+  const shape=(unit+"|"+convention+"|"+(normalized.assistance?"assist":"")+"|"+(normalized.equipment||"")).toLowerCase();
+  return {raw:original,safe:true,numeric:normalized.numeric,unit:unit,shape:shape,suffix:suffix,convention:convention};
 }
 
 function p1080FormatNumber(value){return Number.isInteger(value)?String(value):String(Math.round(value*10)/10);}
