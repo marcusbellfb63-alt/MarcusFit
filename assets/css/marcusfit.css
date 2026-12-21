@@ -1154,6 +1154,8 @@ html{scroll-padding-top:calc(var(--mf-header-height,96px) + 12px);}
 .mf-equipment details{border-top:1px solid var(--border)}
 .mf-equipment .sync-ta{font:inherit;font-size:16px;margin-top:4px}
 .mf-equipment .equipment-group{margin-bottom:12px}
+.mf-equipment .equipment-machine-history{display:flex;align-items:center;gap:8px;min-height:44px;margin-bottom:12px}
+.mf-equipment .equipment-machine-history input{flex:none;width:18px;height:18px}
 .mf-equipment .btn-copy{display:block}
 .mf-equipment button[hidden]{display:none}
 .mf-equipment output{display:block;font-weight:600}
@@ -1178,6 +1180,12 @@ html{scroll-padding-top:calc(var(--mf-header-height,96px) + 12px);}
 .p1080-reason{margin-top:3px;color:var(--muted);font-size:var(--mf-font-xs);line-height:1.45;}
 .p1080-confidence{margin-top:5px;color:var(--accent2);font-size:var(--mf-font-xs);font-weight:700;text-transform:capitalize;}
 .p5-hist-toggle{appearance:none;width:100%;border:0;background:transparent;color:inherit;font-family:inherit;text-align:left;}
+.wo-start{margin:8px 0 10px;padding:7px 0 7px 9px;border-left:2px solid var(--border);font-size:var(--mf-font-xs);line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.wo-start-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 9px;margin-bottom:2px}
+.wo-start-title strong{font-size:var(--mf-font-sm);color:var(--text)}
+.wo-start-title span{font-weight:700;color:var(--accent2)}
+.wo-start-history summary{cursor:pointer;min-height:44px;width:fit-content;padding:12px 8px 12px 0;color:var(--text)}
+.wo-start-history[open] div{padding-bottom:4px}
 
 /* MarcusFit 10.10.0: centralized visual-system application */
 :root{

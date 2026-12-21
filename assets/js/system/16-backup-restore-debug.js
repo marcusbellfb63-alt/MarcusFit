@@ -5,7 +5,7 @@ const SCHEMA_VERSION = 1;
 
 // Identify all localStorage keys owned by MarcusFit
 function p8IsMarcusFitKey(key){
-  return key === "mf-equipment" || key.startsWith("day-") || key === OVR || key === DRAFT_KEY || key === LIFECYCLE_KEY || key === RECS_KEY || key === AI_PREFS_KEY || key === USER_PROFILE_KEY || key === ONBOARDING_KEY || key === PROGRAM_PROPOSAL_KEY || key === "mf-recurring-items" || key === "mf-recurring-events" || key === "mf-habit-definitions" || key === "mf-habit-proposal";
+  return key === "mf-equipment" || key === "mf-equipment-machine-settings" || key.startsWith("day-") || key === OVR || key === DRAFT_KEY || key === LIFECYCLE_KEY || key === RECS_KEY || key === AI_PREFS_KEY || key === USER_PROFILE_KEY || key === ONBOARDING_KEY || key === PROGRAM_PROPOSAL_KEY || key === "mf-recurring-items" || key === "mf-recurring-events" || key === "mf-habit-definitions" || key === "mf-habit-proposal";
 }
 
 function p8GetMarcusFitKeys(){
@@ -95,6 +95,11 @@ function p8492SummarizeBackup(rawOrObj){
         result.hasEquipment = true;
         try { mfEquipment.parse(data[k]); }
         catch(e){ result.warnings.push("Equipment inventory in this backup is invalid."); }
+      }
+      else if(k === "mf-equipment-machine-settings"){
+        result.hasEquipment = true;
+        try { mfEquipment.parseSettings(data[k]); }
+        catch(e){ result.warnings.push("Machine settings in this backup are invalid."); }
       }
       else if(k === AI_PREFS_KEY) result.hasAiPrefs = true;
       else if(k === USER_PROFILE_KEY){
@@ -222,6 +227,7 @@ function p8ValidateBackup(raw){
     throw new Error("Backup is missing required fields (exportedAt or data).");
   }
   if(Object.prototype.hasOwnProperty.call(parsed.data,"mf-equipment")) mfEquipment.parse(parsed.data["mf-equipment"]);
+  if(Object.prototype.hasOwnProperty.call(parsed.data,"mf-equipment-machine-settings")) mfEquipment.parseSettings(parsed.data["mf-equipment-machine-settings"]);
   return parsed;
 }
 

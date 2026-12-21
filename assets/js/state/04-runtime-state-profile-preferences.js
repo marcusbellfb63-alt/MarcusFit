@@ -876,6 +876,8 @@ if(typeof window!=="undefined")window.mfTrackingPreferencesDebug=mfTrackingPrefe
 // The local inventory is independent of program IDs, profile resets and AI preferences.
 const mfEquipment = (() => {
   const key = "mf-equipment";
+  const settingsKey = "mf-equipment-machine-settings";
+  const locations = ["home","clubhouse"];
   const availability = {unknown:"Unknown",available:"Confirmed available",unavailable:"Confirmed unavailable"};
   const gear = {
     bench:"Adjustable bench", legCurl:"Leg curl attachment", legExtension:"Leg extension attachment",
@@ -940,7 +942,16 @@ const mfEquipment = (() => {
     }
     validateEntry(gym.bar,model.bar,"weight","Barbell");
     for(const [id,label] of Object.entries(machines)){
-      validateEntry(gym.machines[id],model.machines[id],"increment",label);
+      const machine = gym.machines[id];
+      const hasLoads = machine && owns(machine,"loads");
+      const hasHistory = machine && owns(machine,"sameMachineHistory");
+      const template = {...model.machines[id],...(hasLoads?{loads:[]}:{}),...(hasHistory?{sameMachineHistory:true}:{})};
+      validateEntry(machine,template,"increment",label);
+      if(hasLoads && (!available(machine) || !Array.isArray(machine.loads) || !machine.loads.length ||
+        machine.loads.length>100 || !machine.loads.every(weight) || new Set(machine.loads).size!==machine.loads.length))
+        throw Error(label+" needs unique selectable loads and confirmed availability.");
+      if(hasHistory && (!hasLoads || machine.sameMachineHistory!==true))
+        throw Error(label+" history confirmation requires its selectable loads.");
     }
     for(const [id,label] of Object.entries(counts)){
       const entry = gym[id];
@@ -967,7 +978,7 @@ const mfEquipment = (() => {
     const legacyFlags = [...Object.keys(gear),"cables","dbPairs"];
     const model = Object.fromEntries([...legacyFlags,"bar","db","kb","plates"].map(id=>[id,null]));
     if(!shape(value,result)) throw Error("Invalid legacy equipment inventory.");
-    for(const location of ["home","clubhouse"]){
+    for(const location of locations){
       const old = value[location];
       const gym = result[location];
       if(!shape(old,model) || legacyFlags.some(id=>typeof old[id]!=="boolean") ||
@@ -991,11 +1002,65 @@ const mfEquipment = (() => {
   function parse(raw){
     if(typeof raw!=="string") throw Error("Invalid equipment record.");
     const value = JSON.parse(raw);
-    return validate(value?.version===1 ? upgradeLegacy(value) : value);
+    const inventory=validate(value?.version===1 ? upgradeLegacy(value) : value);
+    for(const location of locations){
+      if(Object.values(inventory[location].machines).some(machine=>owns(machine,"loads")))
+        throw Error("Invalid equipment inventory shape.");
+    }
+    return inventory;
+  }
+  function parseSettings(raw){
+    if(typeof raw!=="string") throw Error("Invalid machine settings record.");
+    const value=JSON.parse(raw);
+    if(!shape(value,{version:1,home:{},clubhouse:{}})||value.version!==1) throw Error("Unsupported machine settings record.");
+    for(const location of locations){
+      const entries=value[location],gym=emptyGym();
+      if(!entries||typeof entries!=="object"||Array.isArray(entries)) throw Error("Invalid machine settings.");
+      for(const [id,entry] of Object.entries(entries)){
+        if(!owns(machines,id)||!entry||!owns(entry,"loads")||owns(entry,"status")) throw Error("Invalid machine settings.");
+        gym.machines[id]={...entry,status:"available"};
+      }
+      validateGym(gym);
+    }
+    return value;
   }
   function read(){
     const raw = localStorage.getItem(key);
-    return raw===null ? empty() : parse(raw);
+    const inventory=raw===null?empty():parse(raw);
+    const machineRaw=localStorage.getItem(settingsKey);
+    if(machineRaw===null)return inventory;
+    const settings=parseSettings(machineRaw);
+    for(const location of locations){
+      for(const [id,entry] of Object.entries(settings[location])){
+        const machine=inventory[location].machines[id];
+        if(available(machine)&&machine.increment===entry.increment)Object.assign(machine,entry);
+      }
+    }
+    return inventory;
+  }
+  function saveInventory(inventory){
+    const base=JSON.parse(JSON.stringify(validate(inventory)));
+    const settings={version:1,home:{},clubhouse:{}};
+    for(const location of locations){
+      for(const [id,machine] of Object.entries(base[location].machines)){
+        const {increment,loads,sameMachineHistory}=machine;
+        if(!loads)continue;
+        settings[location][id]={increment,loads,...(sameMachineHistory?{sameMachineHistory:true}:{})};
+        delete machine.loads;
+        delete machine.sameMachineHistory;
+      }
+    }
+    const baseRaw=JSON.stringify(base),before=localStorage.getItem(settingsKey);
+    const settingsRaw=locations.some(location=>Object.keys(settings[location]).length)?JSON.stringify(settings):null;
+    const writeSettings=raw=>raw===null?localStorage.removeItem(settingsKey):localStorage.setItem(settingsKey,raw);
+    let settingsWritten=false;
+    try{
+      if(settingsRaw!==before){writeSettings(settingsRaw);settingsWritten=true;}
+      if(baseRaw!==localStorage.getItem(key))localStorage.setItem(key,baseRaw);
+    }catch{
+      if(settingsWritten)writeSettings(before);
+      throw Error("Save failed. Check available device storage.");
+    }
   }
 
   // Only exact counts of balanced plates contribute to a barbell total.
@@ -1051,6 +1116,8 @@ const mfEquipment = (() => {
     for(const [id,label] of Object.entries(machines)){
       const machine = gym.machines[id];
       html.push(statusField(id+"Machine",label,machine.status),weightField(id+"Increment",label+" confirmed increment",machine.increment));
+      html.push('<label>'+label+' selectable loads (lb)<input class="sync-ta" name="'+id+'Loads" type="text" placeholder="10, 20, 30" value="'+(machine.loads||[]).join(", ")+'"></label>');
+      html.push('<label class="equipment-machine-history"><input name="'+id+'SameMachine" type="checkbox"'+(machine.sameMachineHistory?' checked':'')+'> My '+label.toLowerCase()+' logs here used this same machine</label>');
     }
     html.push("</details>");
     return html.join("");
@@ -1073,6 +1140,13 @@ const mfEquipment = (() => {
     for(const id of Object.keys(gear)) gym.gear[id]=fields[id].value;
     for(const id of Object.keys(machines)){
       gym.machines[id] = {status:fields[id+"Machine"].value,increment:number(id+"Increment")};
+      const loads = fields[id+"Loads"].value.trim();
+      if(loads){
+        const values = loads.split(",").map(value=>value.trim());
+        if(values.some(value=>!/^\d+(?:\.\d{1,2})?$/.test(value))) throw Error("Enter confirmed machine loads like 10, 20, 30.");
+        gym.machines[id].loads = values.map(Number).sort((a,b)=>a-b);
+      }
+      if(fields[id+"SameMachine"].checked)gym.machines[id].sameMachineHistory = true;
     }
     return gym;
   }
@@ -1121,14 +1195,13 @@ const mfEquipment = (() => {
         const store = read();
         if(JSON.stringify(store[location])!==snapshot) throw Error("Equipment changed elsewhere. Reload before editing.");
         store[location] = readFields(form.elements);
-        validate(store);
-        try { localStorage.setItem(key,JSON.stringify(store)); }
-        catch { throw Error("Save failed. Check available device storage."); }
+        saveInventory(store);
         snapshot = JSON.stringify(store[location]);
         output.textContent="Equipment saved on this device.";
-      } catch(error){ output.textContent=error.message; }
+      } catch(error){ output.textContent=error.message; return; }
+      if(typeof mfStartingWeights==="object") mfStartingWeights.refresh();
     };
     panel.insertBefore(form,output);
   }
-  return {key,parse,validate,read,barLoads,capabilities,edit};
+  return {key,settingsKey,parse,parseSettings,validate,read,barLoads,capabilities,edit};
 })();

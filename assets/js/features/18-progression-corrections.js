@@ -705,24 +705,26 @@ function p1080WorkoutExercise(workout,exId){
 }
 
 function p1080GetExerciseHistory(exId,options){
-  const opts=options||{},context=p1080ExerciseContext(exId,opts.context),today=dKey(new Date());
+  const opts=options||{},context=opts.allContexts?null:p1080ExerciseContext(exId,opts.context),today=dKey(new Date());
   return Object.keys(localStorage).filter(function(key){return key.startsWith("day-")&&key.endsWith("-wo");}).sort().reverse().reduce(function(out,key){
     const dateKey=key.replace(/-wo$/,"");
     if(!opts.includeToday&&dateKey===today)return out;
     if(opts.excludeDateKey&&dateKey===opts.excludeDateKey)return out;
+    if(opts.beforeDateKey&&dateKey>=opts.beforeDateKey)return out;
     try{
       const workout=JSON.parse(localStorage.getItem(key)||"{}");
       if(context&&workout.gym&&workout.gym!==context.gymKey)return out;
       if(context&&workout.dayIdx!==undefined&&workout.dayIdx!==null&&workout.dayIdx!==""&&parseInt(workout.dayIdx,10)!==context.dayIdx)return out;
       const exercise=p1080WorkoutExercise(workout,exId);if(!exercise)return out;
       const allSets=Array.isArray(exercise.sets)?exercise.sets:[];
+      const identity=opts.includeIdentity?{loadIdentity:exercise.loadIdentity}:{};
       if(workout.liftingDetail==="simple"){
         const summary=p1111NormalizeSimpleSummary(exercise.summary);
-        if(summary||opts.includeIncomplete)out.push({dateKey:dateKey,validSets:[],allSets:[],gym:workout.gym||null,dayIdx:workout.dayIdx,legacyContext:!workout.gym||workout.dayIdx===undefined,evidenceMode:"simple",summary:summary,rawSummary:exercise.summary||null});
+        if(summary||opts.includeIncomplete)out.push({dateKey:dateKey,validSets:[],allSets:[],gym:workout.gym||null,dayIdx:workout.dayIdx,legacyContext:!workout.gym||workout.dayIdx===undefined,evidenceMode:"simple",summary:summary,rawSummary:exercise.summary||null,...identity});
         return out;
       }
       const validSets=allSets.filter(function(set){const reps=parseFloat(set&&set.reps);return Number.isFinite(reps)&&reps>0;});
-      if(validSets.length||opts.includeIncomplete)out.push({dateKey:dateKey,validSets:validSets,allSets:allSets,gym:workout.gym||null,dayIdx:workout.dayIdx,legacyContext:!workout.gym||workout.dayIdx===undefined});
+      if(validSets.length||opts.includeIncomplete)out.push({dateKey:dateKey,validSets:validSets,allSets:allSets,gym:workout.gym||null,dayIdx:workout.dayIdx,legacyContext:!workout.gym||workout.dayIdx===undefined,...identity});
     }catch(e){}
     return out;
   },[]);
@@ -743,6 +745,7 @@ p5GetLastEntry=function(exId){
 
 function p1080EvaluationHistory(exId,evaluation){
   const evalContext=evaluation||{};
+  if(Array.isArray(evalContext.comparableHistory))return evalContext.comparableHistory;
   if(!evalContext.dateKey)return p9GetExerciseHistory(exId);
   return p9GetExerciseHistory(exId,{includeToday:true,excludeDateKey:evalContext.dateKey}).filter(function(entry){
     return entry.dateKey<evalContext.dateKey;
@@ -763,12 +766,15 @@ function p1080ExactLoad(raw,profile){
   if(!original||/[-–]\s*\d/.test(original)||/^(bodyweight|bw)\b/i.test(original))return {raw:original,safe:false,numeric:null};
   const match=original.match(/^(\d+(?:\.\d+)?)(.*)$/);if(!match)return {raw:original,safe:false,numeric:null};
   const suffix=match[2]||"";
-  if(suffix&&!/^\s*(?:(?:lb|lbs|kg)\b)?(?:\s*(?:\/\s*side|per\s+side|db|dbs|dumbbell|dumbbells|barbell|bb|assist|assisted|assistance))*\s*$/i.test(suffix))return {raw:original,safe:false,numeric:null};
+  if(suffix&&!/^\s*(?:(?:lb|lbs|kg)\b)?(?:\s*(?:\/\s*side\b|per\s+side\b|\beach\b|\btotal\b|db|dbs|dumbbell|dumbbells|barbell|bb|assist|assisted|assistance))*\s*$/i.test(suffix))return {raw:original,safe:false,numeric:null};
   const normalized=p959NormalizeLoggedLoad(original,profile);
   if(normalized.numeric===null||normalized.nonLoadType)return {raw:original,safe:false,numeric:null};
   const unit=normalized.unit||(profile&&profile.unit)||"lb";
-  const shape=(unit+"|"+(normalized.perSide?"side":"")+"|"+(normalized.assistance?"assist":"")+"|"+(normalized.equipment||"")).toLowerCase();
-  return {raw:original,safe:true,numeric:normalized.numeric,unit:unit,shape:shape,suffix:suffix};
+  const conventions=[normalized.perSide?"side":"",/\beach\b/i.test(suffix)?"each":"",/\btotal\b/i.test(suffix)?"total":""].filter(Boolean);
+  if(conventions.length>1)return {raw:original,safe:false,numeric:null};
+  const convention=conventions[0]||"";
+  const shape=(unit+"|"+convention+"|"+(normalized.assistance?"assist":"")+"|"+(normalized.equipment||"")).toLowerCase();
+  return {raw:original,safe:true,numeric:normalized.numeric,unit:unit,shape:shape,suffix:suffix,convention:convention};
 }
 
 function p1080FormatNumber(value){return Number.isInteger(value)?String(value):String(Math.round(value*10)/10);}
